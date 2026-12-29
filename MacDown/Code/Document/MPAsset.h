@@ -22,6 +22,7 @@ extern NSString * const kMPMathJaxConfigType;
 
 
 @interface MPAsset : NSObject
+@property (readonly, strong) NSURL *url;
 + (instancetype)assetWithURL:(NSURL *)url andType:(NSString *)typeName;
 - (instancetype)initWithURL:(NSURL *)url andType:(NSString *)typeName;
 - (NSString *)htmlForOption:(MPAssetOption)option;

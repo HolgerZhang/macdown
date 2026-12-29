@@ -19,9 +19,6 @@
 #import "MPAsset.h"
 #import "MPPreferences.h"
 
-static NSString * const kMPMathJaxCDN =
-    @"https://cdnjs.cloudflare.com/ajax/libs/mathjax/2.7.3/MathJax.js"
-    @"?config=TeX-AMS-MML_HTMLorMML";
 static NSString * const kMPPrismScriptDirectory = @"Prism/components";
 static NSString * const kMPPrismThemeDirectory = @"Prism/themes";
 static NSString * const kMPPrismPluginDirectory = @"Prism/plugins";
@@ -216,7 +213,7 @@ NS_INLINE BOOL MPAreNilableStringsEqual(NSString *s1, NSString *s2)
 @property BOOL graphviz;
 @property MPCodeBlockAccessoryType codeBlockAccesory;
 @property BOOL lineNumbers;
-@property BOOL manualRender;
+
 @property (copy) NSString *highlightingThemeName;
 
 @end
@@ -225,28 +222,14 @@ NS_INLINE BOOL MPAreNilableStringsEqual(NSString *s1, NSString *s2)
 NS_INLINE void add_to_languages(
     NSString *lang, NSMutableArray *languages, NSDictionary *languageMap)
 {
-    // Move language to root of dependencies.
-    NSUInteger index = [languages indexOfObject:lang];
-    if (index != NSNotFound)
-        [languages removeObjectAtIndex:index];
-    [languages insertObject:lang atIndex:0];
-
-    // Add dependencies of this language.
-    id require = languageMap[lang][@"require"];
-    if ([require isKindOfClass:[NSString class]])
-    {
-        add_to_languages(require, languages, languageMap);
-    }
-    else if ([require isKindOfClass:[NSArray class]])
-    {
-        for (NSString *lang in require)
-            add_to_languages(lang, languages, languageMap);
-    }
-    else if (require)
-    {
-        NSLog(@"Unknown Prism langauge requirement "
-              @"%@ dropped for unknown format", require);
-    }
+    if ([languages containsObject:lang])
+        return;
+    id dependencies = languageMap[lang][@"require"];
+    if ([dependencies isKindOfClass:NSString.class])
+        dependencies = @[dependencies];
+    for (NSString *required in dependencies)
+        add_to_languages(required, languages, languageMap);
+    [languages addObject:lang];
 }
 
 
@@ -269,30 +252,39 @@ NS_INLINE hoedown_buffer *language_addition(
             [NSJSONSerialization JSONObjectWithFileAtURL:url options:0
                                                    error:NULL];
 
-        aliasMap = info[@"aliases"];
-
-        url = [bundle URLForResource:@"components" withExtension:@"js"
+        NSMutableDictionary *aliases = [info[@"aliases"] mutableCopy];
+        url = [bundle URLForResource:@"components" withExtension:@"json"
                         subdirectory:@"Prism"];
-        NSString *code = [NSString stringWithContentsOfURL:url
-                                                  encoding:NSUTF8StringEncoding
-                                                     error:NULL];
-        NSDictionary *comp = MPGetObjectFromJavaScript(code, @"components");
-        languageMap = comp[@"languages"];
+        NSDictionary *components = [NSJSONSerialization JSONObjectWithFileAtURL:url
+            options:0 error:NULL];
+        NSMutableDictionary *names = [components[@"languages"] mutableCopy];
+        [names removeObjectForKey:@"meta"];
+        for (NSString *name in names)
+        {
+            id keys = names[name][@"alias"];
+            if ([keys isKindOfClass:NSString.class])
+                keys = @[keys];
+            for (NSString *key in keys)
+                aliases[key] = name;
+        }
+        aliasMap = [aliases copy];
+        languageMap = [names copy];
     });
 
-    // Try to identify alias and point it to the "real" language name.
-    hoedown_buffer *mapped = NULL;
-    if ([aliasMap objectForKey:lang])
-    {
-        lang = [aliasMap objectForKey:lang];
-        NSData *data = [lang dataUsingEncoding:NSUTF8StringEncoding];
-        mapped = hoedown_buffer_new(64);
-        hoedown_buffer_put(mapped, data.bytes, data.length);
-    }
-
-    // Walk dependencies to include all required scripts.
-    add_to_languages(lang, languages, languageMap);
-    
+    if (!lang.length)
+        return NULL;
+    NSString *lowercase = lang.lowercaseString;
+    NSString *canonical = aliasMap[lowercase] ?: lowercase;
+    // 只接受内置语法和图表名，围栏中的内容不直接作为脚本路径。
+    if (!languageMap[canonical] && ![@[@"circo", @"fdp", @"neato", @"osage", @"twopi"]
+        containsObject:canonical])
+        return NULL;
+    add_to_languages(canonical, languages, languageMap);
+    if ([lang isEqualToString:canonical])
+        return NULL;
+    NSData *data = [canonical dataUsingEncoding:NSUTF8StringEncoding];
+    hoedown_buffer *mapped = hoedown_buffer_new(64);
+    hoedown_buffer_put(mapped, data.bytes, data.length);
     return mapped;
 }
 
@@ -376,7 +368,7 @@ NS_INLINE void MPFreeHTMLRenderer(hoedown_renderer *htmlRenderer)
     if ([self.delegate rendererCodeBlockAccesory:self]
         == MPCodeBlockAccessoryLanguageName)
     {
-        NSURL *url = MPPrismPluginURL(@"show-language", @"css");
+        NSURL *url = MPPrismPluginURL(@"toolbar", @"css");
         [stylesheets addObject:[MPStyleSheet CSSWithURL:url]];
     }
 
@@ -404,6 +396,8 @@ NS_INLINE void MPFreeHTMLRenderer(hoedown_renderer *htmlRenderer)
     if ([self.delegate rendererCodeBlockAccesory:self]
         == MPCodeBlockAccessoryLanguageName)
     {
+        NSURL *toolbar = MPPrismPluginURL(@"toolbar", @"js");
+        [scripts addObject:[MPScript javaScriptWithURL:toolbar]];
         NSURL *url = MPPrismPluginURL(@"show-language", @"js");
         [scripts addObject:[MPScript javaScriptWithURL:url]];
     }
@@ -412,17 +406,12 @@ NS_INLINE void MPFreeHTMLRenderer(hoedown_renderer *htmlRenderer)
 
 - (NSArray *)mathjaxScripts
 {
-    NSMutableArray *scripts = [NSMutableArray array];
-    NSURL *url = [NSURL URLWithString:kMPMathJaxCDN];
-    NSBundle *bundle = [NSBundle mainBundle];
-    MPEmbeddedScript *script =
-        [MPEmbeddedScript assetWithURL:[bundle URLForResource:@"init"
-                                                withExtension:@"js"
-                                                 subdirectory:@"MathJax"]
-                               andType:kMPMathJaxConfigType];
-    [scripts addObject:script];
-    [scripts addObject:[MPScript javaScriptWithURL:url]];
-    return scripts;
+    NSBundle *bundle = NSBundle.mainBundle;
+    NSURL *setup = [bundle URLForResource:@"init" withExtension:@"js"
+                             subdirectory:@"MathJax"];
+    NSURL *library = [bundle URLForResource:@"tex-mml-svg" withExtension:@"js"
+                               subdirectory:@"MathJax"];
+    return @[[MPScript javaScriptWithURL:setup], [MPScript javaScriptWithURL:library]];
 }
 
 - (NSArray *)mermaidStylesheets
@@ -597,6 +586,15 @@ NS_INLINE void MPFreeHTMLRenderer(hoedown_renderer *htmlRenderer)
         [self render];
 }
 
+- (NSArray<NSURL *> *)previewScriptURLs
+{
+    NSMutableArray *urls = [NSMutableArray array];
+    for (MPScript *script in self.scripts)
+        if (script.url.isFileURL)
+            [urls addObject:script.url];
+    return urls;
+}
+
 - (void)render
 {
     id<MPRendererDelegate> delegate = self.delegate;
@@ -604,7 +602,7 @@ NS_INLINE void MPFreeHTMLRenderer(hoedown_renderer *htmlRenderer)
     NSString *title = [self.dataSource rendererHTMLTitle:self];
     NSString *html = MPGetHTML(
         title, self.currentHtml, self.stylesheets, MPAssetEmbedded,
-        self.scripts, MPAssetEmbedded);
+        @[], MPAssetNone);
     [delegate renderer:self didProduceHTMLOutput:html];
 
     self.styleName = [delegate rendererStyleName:self];

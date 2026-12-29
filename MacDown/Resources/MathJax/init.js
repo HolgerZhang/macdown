@@ -1,15 +1,14 @@
-(function () {
-
-MathJax.Hub.Config({
-	'showProcessingMessages': false,
-	'messageStyle': 'none'
-});
-
-MathJax.Hub.Register.StartupHook('End', function () {
-	if (window.webkit && window.webkit.messageHandlers
-			&& window.webkit.messageHandlers.mathJaxListener) {
-		window.webkit.messageHandlers.mathJaxListener.postMessage('End');
-	}
-});
-
-})();
+window.MathJax = {
+  tex: { packages: { '[-]': ['autoload', 'require'] } },
+  options: { enableMenu: false },
+  startup: {
+    pageReady: function () {
+      return MathJax.startup.defaultPageReady().then(function () {
+        const messages = window.webkit && window.webkit.messageHandlers;
+        if (messages && messages.previewLayout) {
+          messages.previewLayout.postMessage('math');
+        }
+      });
+    }
+  }
+};

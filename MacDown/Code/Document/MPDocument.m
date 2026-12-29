@@ -163,6 +163,7 @@ typedef NS_ENUM(NSUInteger, MPWordCountType) {
 @property (weak) IBOutlet NSView *previewPlaceholder;
 @property (weak) WKWebView *preview;
 @property (strong) WKNavigation *previewNavigation;
+@property (copy) NSArray<NSURL *> *previewScriptURLs;
 @property (weak) IBOutlet NSPopUpButton *wordCountWidget;
 @property (strong) IBOutlet MPToolbarController *toolbarController;
 @property (copy, nonatomic) NSString *autosaveName;
@@ -349,15 +350,12 @@ typedef NS_ENUM(NSUInteger, MPWordCountType) {
     self.editor.postsFrameChangedNotifications = YES;
 
     WKWebViewConfiguration *configuration = [[WKWebViewConfiguration alloc] init];
+    configuration.defaultWebpagePreferences.allowsContentJavaScript = NO;
+    configuration.websiteDataStore = WKWebsiteDataStore.nonPersistentDataStore;
     WKUserContentController *content = configuration.userContentController;
-    [content addScriptMessageHandler:self name:@"previewScroll"];
-    [content addScriptMessageHandler:self name:@"mathJaxListener"];
-    NSString *listener =
-        @"window.addEventListener('scroll', () => {"
-        @"window.webkit.messageHandlers.previewScroll.postMessage(window.scrollY);"
-        @"}, {passive:true});";
-    [content addUserScript:[[WKUserScript alloc] initWithSource:listener
-        injectionTime:WKUserScriptInjectionTimeAtDocumentEnd forMainFrameOnly:YES]];
+    for (NSString *name in @[@"previewScroll", @"previewLayout"])
+        [content addScriptMessageHandler:self contentWorld:WKContentWorld.defaultClientWorld
+                                    name:name];
 
     NSView *placeholder = self.previewPlaceholder;
     WKWebView *preview = [[WKWebView alloc] initWithFrame:placeholder.frame
@@ -882,7 +880,7 @@ typedef NS_ENUM(NSUInteger, MPWordCountType) {
 {
     if (!message.frameInfo.isMainFrame || !self.isPreviewReady)
         return;
-    if ([message.name isEqualToString:@"mathJaxListener"])
+    if ([message.name isEqualToString:@"previewLayout"])
         [self previewDidFinishLoadingContent];
     else if ([message.name isEqualToString:@"previewScroll"])
     {
@@ -963,6 +961,28 @@ typedef NS_ENUM(NSUInteger, MPWordCountType) {
     return self.preferences.htmlHighlightingThemeName;
 }
 
+- (void)updatePreviewScripts:(NSArray<NSURL *> *)urls
+{
+    if ([self.previewScriptURLs isEqualToArray:urls])
+        return;
+    self.previewScriptURLs = urls;
+    WKUserContentController *content = self.preview.configuration.userContentController;
+    [content removeAllUserScripts];
+    // 只注入应用资源，Markdown 提供的 HTML 和应用脚本不共享 JavaScript 环境。
+    void (^addScript)(NSString *) = ^(NSString *source) {
+        [content addUserScript:[[WKUserScript alloc] initWithSource:source
+            injectionTime:WKUserScriptInjectionTimeAtDocumentEnd
+            forMainFrameOnly:YES inContentWorld:WKContentWorld.defaultClientWorld]];
+    };
+    addScript(@"window.Prism = {manual: true};"
+              @"window.addEventListener('scroll', () => {"
+              @"window.webkit.messageHandlers.previewScroll.postMessage(window.scrollY);"
+              @"}, {passive:true});");
+    for (NSURL *url in urls)
+        addScript(MPReadFileOfPath(url.path));
+    addScript(@"if (window.Prism.highlightAll) window.Prism.highlightAll();");
+}
+
 - (void)renderer:(MPRenderer *)renderer didProduceHTMLOutput:(NSString *)html
 {
     if (self.printing)
@@ -981,6 +1001,7 @@ typedef NS_ENUM(NSUInteger, MPWordCountType) {
     self.currentBaseUrl = self.fileURL.URLByDeletingLastPathComponent
         ?: self.preferences.htmlDefaultDirectoryUrl;
     self.isPreviewReady = NO;
+    [self updatePreviewScripts:renderer.previewScriptURLs];
     self.previewNavigation = [self.preview loadHTMLString:html baseURL:self.currentBaseUrl];
 }
 

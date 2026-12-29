@@ -24,6 +24,7 @@
         @"markdownManualRender": @NO, @"editorShowWordCount": @YES,
         @"extensionFencedCode": @YES, @"htmlSyntaxHighlighting": @YES,
         @"htmlMathJax": @NO, @"htmlTaskList": @YES,
+        @"htmlCodeBlockAccessory": @(MPCodeBlockAccessoryNone),
         @"htmlMermaid": @NO, @"htmlGraphviz": @NO,
         @"editorSyncScrolling": @YES, @"htmlLineNumbers": @NO,
         @"htmlDefaultDirectoryUrl": self.directory,
@@ -94,6 +95,51 @@
         return [[self.document valueForKey:@"totalWords"] unsignedIntegerValue] == 4;
     }];
     XCTAssertEqualObjects([self.document valueForKey:@"totalCharactersNoSpaces"], @24);
+}
+
+- (void)testDocumentScriptsAreSeparateFromBuiltInHighlighting
+{
+    [self openMarkdown:@"<script>document.title = 'inline';</script>\n\n"
+                        @"```js\nlet x = 1;\n```\n"];
+    XCTAssertFalse(self.preview.configuration.defaultWebpagePreferences.allowsContentJavaScript);
+    XCTAssertFalse(self.preview.configuration.websiteDataStore.persistent);
+    XCTAssertTrue([self.document.html containsString:@"<script>document.title = 'inline';</script>"],
+                  @"%@", self.document.html);
+    XCTAssertNotEqualObjects([self evaluate:@"document.title"], @"inline");
+    XCTAssertEqualObjects([self evaluate:@"typeof window.Prism"], @"undefined");
+    XCTAssertEqualObjects([self evaluate:@"document.querySelector('code .keyword').textContent"], @"let");
+}
+
+- (void)testHighlightingDependenciesAliasesAndAccessories
+{
+    MPPreferences.sharedInstance.htmlLineNumbers = YES;
+    MPPreferences.sharedInstance.htmlCodeBlockAccessory = MPCodeBlockAccessoryLanguageName;
+    [self openMarkdown:@"```TS\nconst x: number = 4;\nlet y = x;\n```\n\n"
+                        @"```json\n{\"key\": 1}\n```\n\n```rs\nfn test() {}\n```\n"
+                        @"\n```unknownlang\nplain\n```\n"];
+    XCTAssertEqualObjects([self evaluate:@"document.querySelector('code.language-typescript .keyword')?.textContent"], @"const");
+    XCTAssertEqualObjects([self evaluate:@"document.querySelector('code.language-json .property')?.textContent"], @"\"key\"");
+    XCTAssertEqualObjects([self evaluate:@"document.querySelector('code.language-rust .keyword')?.textContent"], @"fn");
+    XCTAssertEqualObjects([self evaluate:@"document.querySelector('code.language-unknownlang')?.textContent"], @"plain");
+    XCTAssertEqualObjects([self evaluate:@"document.querySelector('pre .line-numbers-rows')?.childElementCount"], @2);
+    XCTAssertEqualObjects([self evaluate:@"document.querySelector('.toolbar-item')?.textContent"], @"TypeScript");
+}
+
+- (void)testCustomCodeBlockLabel
+{
+    MPPreferences.sharedInstance.htmlCodeBlockAccessory = MPCodeBlockAccessoryCustom;
+    [self openMarkdown:@"```js:Hello&\"World\"\nlet a = 1;\n```\n"];
+    XCTAssertEqualObjects([self evaluate:@"document.querySelector('pre')?.dataset.information"], @"Hello&\"World\"");
+}
+
+- (void)testMathIsRenderedByLocalScripts
+{
+    MPPreferences.sharedInstance.htmlMathJax = YES;
+    [self openMarkdown:@"$$x^2 + y^2 = z^2$$"];
+    [self waitUntil:^BOOL{
+        return [[self evaluate:@"document.querySelectorAll('mjx-container svg').length"] intValue] == 1;
+    }];
+    XCTAssertEqualObjects([self evaluate:@"document.querySelectorAll('script[src]').length"], @0);
 }
 
 - (void)testLatestEditWins
