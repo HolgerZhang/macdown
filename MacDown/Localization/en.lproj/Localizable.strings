@@ -13,3 +13,9 @@
 "CHARACTERS_PLURAL_STRING" = "%@ character;%@ characters";
 
 "CHARACTERS_NO_SPACES_PLURAL_STRING" = "%@ character (no spaces);%@ characters (no spaces)";
+
+/* preview navigation */
+"This link can’t be opened in the preview." = "This link can’t be opened in the preview.";
+
+/* preview navigation */
+"MacDown can only create files inside the current document’s folder." = "MacDown can only create files inside the current document’s folder.";

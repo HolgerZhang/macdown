@@ -4,6 +4,11 @@
 #import "MPPreferences.h"
 #import "MPRenderer.h"
 
+@interface MPDocument (MPLinkTests)
+- (BOOL)canOpenPreviewURL:(NSURL *)url;
+- (BOOL)canCreatePreviewFileAtURL:(NSURL *)url;
+@end
+
 @interface MPPreviewTests : XCTestCase
 @property (strong) MPDocument *document;
 @property (strong) NSDictionary *savedSettings;
@@ -164,6 +169,42 @@
 {
     return [[NSData alloc] initWithBase64EncodedString:
         @"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFAAH/VscvDQAAAABJRU5ErkJggg==" options:0];
+}
+
+- (void)testAnchorLinksStayInThePreview
+{
+    [self openMarkdown:@"[Jump](#section)\n\n<h2 id=\"section\">Target</h2>\n"];
+    [self evaluate:@"document.querySelector('a').click()"];
+    [self waitUntil:^BOOL{
+        return [[self evaluate:@"location.hash"] isEqualToString:@"#section"];
+    }];
+    XCTAssertEqualObjects([self evaluate:@"document.querySelector('h2').textContent"], @"Target");
+}
+
+- (void)testLinkTargetsAndDocumentFolder
+{
+    NSURL *docFolder = [self.directory URLByAppendingPathComponent:@"notes" isDirectory:YES];
+    NSURL *subfolder = [docFolder URLByAppendingPathComponent:@"chapter" isDirectory:YES];
+    NSFileManager *files = NSFileManager.defaultManager;
+    XCTAssertTrue([files createDirectoryAtURL:subfolder withIntermediateDirectories:YES
+                                    attributes:nil error:NULL]);
+    NSURL *sibling = [docFolder URLByAppendingPathComponent:@"related.md"];
+    XCTAssertFalse([self.document canCreatePreviewFileAtURL:sibling]);
+    self.document.fileURL = [docFolder URLByAppendingPathComponent:@"main.md"];
+    XCTAssertTrue([self.document canCreatePreviewFileAtURL:sibling]);
+    XCTAssertTrue([self.document canCreatePreviewFileAtURL:
+        [subfolder URLByAppendingPathComponent:@"another.md"]]);
+    XCTAssertFalse([self.document canCreatePreviewFileAtURL:
+        [self.directory URLByAppendingPathComponent:@"other.md"]]);
+    NSURL *link = [docFolder URLByAppendingPathComponent:@"shortcut" isDirectory:YES];
+    XCTAssertTrue([files createSymbolicLinkAtURL:link withDestinationURL:self.directory error:NULL]);
+    XCTAssertFalse([self.document canCreatePreviewFileAtURL:
+        [link URLByAppendingPathComponent:@"remote.md"]]);
+    XCTAssertTrue([@"test" writeToURL:sibling atomically:YES encoding:NSUTF8StringEncoding error:NULL]);
+    XCTAssertTrue([self.document canOpenPreviewURL:sibling]);
+    XCTAssertTrue([self.document canOpenPreviewURL:[NSURL URLWithString:@"https://example.com/"]]);
+    XCTAssertFalse([self.document canOpenPreviewURL:NSBundle.mainBundle.bundleURL]);
+    XCTAssertFalse([self.document canOpenPreviewURL:NSBundle.mainBundle.executableURL]);
 }
 
 - (void)testRelativeImageInReadOnlyDirectory

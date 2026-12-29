@@ -140,3 +140,8 @@
 /* (No Comment) */
 "WORDS_PLURAL_STRING" = "%@ 个词;%@ 个词";
 
+/* preview navigation */
+"This link can’t be opened in the preview." = "无法在预览中打开此链接。";
+
+/* preview navigation */
+"MacDown can only create files inside the current document’s folder." = "MacDown 只能在当前文档所在的文件夹及其子文件夹中新建文件。";

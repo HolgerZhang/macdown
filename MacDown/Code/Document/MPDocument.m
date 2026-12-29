@@ -9,6 +9,7 @@
 
 #import "MPDocument.h"
 #import <WebKit/WebKit.h>
+#import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #import <JJPluralForm/JJPluralForm.h>
 #import <hoedown/html.h>
 #import "hoedown_html_patch.h"
@@ -852,24 +853,22 @@ typedef NS_ENUM(NSUInteger, MPWordCountType) {
                     decisionHandler:(void (^)(WKNavigationActionPolicy))decisionHandler
 {
     NSURL *url = navigationAction.request.URL;
-    if (navigationAction.navigationType == WKNavigationTypeLinkActivated)
+    BOOL samePage = [self isCurrentBaseUrl:url];
+    if (navigationAction.navigationType == WKNavigationTypeLinkActivated &&
+        navigationAction.sourceFrame.isMainFrame)
     {
-        // If the target is exactly as the current one, ignore.
-        if ([self.currentBaseUrl isEqual:url])
-        {
-            decisionHandler(WKNavigationActionPolicyCancel);
-            return;
-        }
-        // If this is a different page, intercept and handle ourselves.
-        if (![self isCurrentBaseUrl:url])
-        {
-            decisionHandler(WKNavigationActionPolicyCancel);
+        BOOL anchor = samePage && url.fragment.length;
+        decisionHandler(anchor ? WKNavigationActionPolicyAllow : WKNavigationActionPolicyCancel);
+        if (!samePage && url)
             [self openOrCreateFileForUrl:url];
-            return;
-        }
-        // Otherwise this is somewhere else on the same page. Let it jump there.
+        return;
     }
-    decisionHandler(WKNavigationActionPolicyAllow);
+
+    // 只加载应用提交的预览页面，文档中的表单和子页面不能替换预览。
+    BOOL preview = navigationAction.targetFrame.isMainFrame &&
+        navigationAction.navigationType == WKNavigationTypeOther &&
+        (samePage || [url.absoluteString isEqualToString:@"about:blank"]);
+    decisionHandler(preview ? WKNavigationActionPolicyAllow : WKNavigationActionPolicyCancel);
 }
 
 
@@ -1883,6 +1882,35 @@ current file somewhere to enable this feature.", \
 @"preview navigation error information")
 
 
+- (BOOL)canOpenPreviewURL:(NSURL *)url
+{
+    if (!url.isFileURL)
+        return [@[@"https", @"http", @"mailto"] containsObject:url.scheme.lowercaseString];
+
+    NSURL *target = url.URLByResolvingSymlinksInPath;
+    UTType *type;
+    if (![target getResourceValue:&type forKey:NSURLContentTypeKey error:NULL] || !type)
+        return NO;
+    if ([type conformsToType:UTTypeApplication] ||
+        [type conformsToType:UTTypeExecutable] ||
+        [type conformsToType:UTTypeScript])
+        return NO;
+    return [type conformsToType:UTTypeDirectory] ||
+        ![NSFileManager.defaultManager isExecutableFileAtPath:target.path];
+}
+
+- (BOOL)canCreatePreviewFileAtURL:(NSURL *)url
+{
+    if (!url.isFileURL || !self.fileURL.isFileURL)
+        return NO;
+    NSURL *folder = self.fileURL.URLByDeletingLastPathComponent.URLByResolvingSymlinksInPath;
+    NSURL *parent = url.URLByDeletingLastPathComponent.URLByResolvingSymlinksInPath;
+    NSURLRelationship relationship;
+    return [NSFileManager.defaultManager getRelationship:&relationship ofDirectoryAtURL:folder
+        toItemAtURL:parent error:NULL] && (relationship == NSURLRelationshipSame ||
+        relationship == NSURLRelationshipContains);
+}
+
 - (void)openOrCreateFileForUrl:(NSURL *)url
 {
     // Simply open the file if it is not local, or exists already.
@@ -1903,7 +1931,16 @@ current file somewhere to enable this feature.", \
     
     if (reachable)
     {
-        [[NSWorkspace sharedWorkspace] openURL:url];
+        if ([self canOpenPreviewURL:url])
+        {
+            [[NSWorkspace sharedWorkspace] openURL:url];
+            return;
+        }
+        NSAlert *alert = [[NSAlert alloc] init];
+        alert.messageText = NSLocalizedString(@"This link can’t be opened in the preview.",
+                                              @"preview navigation error message");
+        alert.informativeText = url.isFileURL ? url.path : url.absoluteString;
+        [alert beginSheetModalForWindow:self.windowForSheet completionHandler:nil];
         return;
     }
 
@@ -1920,19 +1957,20 @@ current file somewhere to enable this feature.", \
         return;
     }
 
-    // We can only create a file if the current file is saved. (Why?)
-    if (!self.fileURL)
+    if (![self canCreatePreviewFileAtURL:url])
     {
         NSAlert *alert = [[NSAlert alloc] init];
         NSString *template = NSLocalizedString(
             @"Can’t create file:\n%@", @"preview navigation error message");
         alert.messageText = [NSString stringWithFormat:template,
                              url.lastPathComponent];
-        alert.informativeText = AUTO_CREATE_FAIL_ALERT_INFORMATIVE;
-        [alert runModal];
+        alert.informativeText = self.fileURL ? NSLocalizedString(
+            @"MacDown can only create files inside the current document’s folder.",
+            @"preview navigation error information") : AUTO_CREATE_FAIL_ALERT_INFORMATIVE;
+        [alert beginSheetModalForWindow:self.windowForSheet completionHandler:nil];
+        return;
     }
 
-    // Try to created the file.
     NSDocumentController *controller =
         [NSDocumentController sharedDocumentController];
 
