@@ -5,7 +5,8 @@
 
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
-{{{ titleTag }}}
+{{#if title}}<title>{{ title }}</title>{{/if}}
+<style>img { max-width: 100%; }</style>
 
 {{#each styleTags }}
 {{{ this }}}

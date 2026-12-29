@@ -19,10 +19,6 @@
 #import "MPAsset.h"
 #import "MPPreferences.h"
 
-// Warning: If the version of MathJax is ever updated, please check the status
-// of https://github.com/mathjax/MathJax/issues/548. If the fix has been merged
-// in to MathJax, then the WebResourceLoadDelegate can be removed from MPDocument
-// and MathJax.js can be removed from this project.
 static NSString * const kMPMathJaxCDN =
     @"https://cdnjs.cloudflare.com/ajax/libs/mathjax/2.7.3/MathJax.js"
     @"?config=TeX-AMS-MML_HTMLorMML";
@@ -177,13 +173,8 @@ NS_INLINE NSString *MPGetHTML(
     });
     NSCAssert(f.length, @"Could not read template");
 
-    NSString *titleTag = @"";
-    if (title.length)
-        titleTag = [NSString stringWithFormat:@"<title>%@</title>", title];
-
     NSDictionary *context = @{
         @"title": title ? title : @"",
-        @"titleTag": titleTag ? titleTag : @"",
         @"styleTags": styleTags ? styleTags : @[],
         @"body": body ? body : @"",
         @"scriptTags": scriptTags ? scriptTags : @[],
@@ -202,7 +193,8 @@ NS_INLINE BOOL MPAreNilableStringsEqual(NSString *s1, NSString *s2)
 
 @interface MPRenderer ()
 
-@property (strong) NSMutableArray *currentLanguages;
+@property (copy) NSArray<NSString *> *currentLanguages;
+@property NSUInteger parseRevision;
 @property (readonly) NSArray *baseStylesheets;
 @property (readonly) NSArray *prismStylesheets;
 @property (readonly) NSArray *prismScripts;
@@ -261,7 +253,7 @@ NS_INLINE void add_to_languages(
 NS_INLINE hoedown_buffer *language_addition(
     const hoedown_buffer *language, void *owner)
 {
-    MPRenderer *renderer = (__bridge MPRenderer *)owner;
+    NSMutableArray *languages = (__bridge NSMutableArray *)owner;
     NSString *lang = [[NSString alloc] initWithBytes:language->data
                                               length:language->size
                                             encoding:NSUTF8StringEncoding];
@@ -299,14 +291,13 @@ NS_INLINE hoedown_buffer *language_addition(
     }
 
     // Walk dependencies to include all required scripts.
-    add_to_languages(lang, renderer.currentLanguages, languageMap);
+    add_to_languages(lang, languages, languageMap);
     
     return mapped;
 }
 
-NS_INLINE hoedown_renderer *MPCreateHTMLRenderer(MPRenderer *renderer)
+NS_INLINE hoedown_renderer *MPCreateHTMLRenderer(int flags, NSMutableArray *languages)
 {
-    int flags = renderer.rendererFlags;
     hoedown_renderer *htmlRenderer = hoedown_html_renderer_new(
         flags, kMPRendererTOCLevel);
     htmlRenderer->blockcode = hoedown_patch_render_blockcode;
@@ -315,13 +306,13 @@ NS_INLINE hoedown_renderer *MPCreateHTMLRenderer(MPRenderer *renderer)
     hoedown_html_renderer_state_extra *extra =
         hoedown_malloc(sizeof(hoedown_html_renderer_state_extra));
     extra->language_addition = language_addition;
-    extra->owner = (__bridge void *)renderer;
+    extra->owner = (__bridge void *)languages;
 
     ((hoedown_html_renderer_state *)htmlRenderer->opaque)->opaque = extra;
     return htmlRenderer;
 }
 
-NS_INLINE hoedown_renderer *MPCreateHTMLTOCRenderer()
+NS_INLINE hoedown_renderer *MPCreateHTMLTOCRenderer(void)
 {
     hoedown_renderer *tocRenderer =
         hoedown_html_toc_renderer_new(kMPRendererTOCLevel);
@@ -348,7 +339,7 @@ NS_INLINE void MPFreeHTMLRenderer(hoedown_renderer *htmlRenderer)
         return nil;
 
     self.currentHtml = @"";
-    self.currentLanguages = [NSMutableArray array];
+    self.currentLanguages = @[];
     self.parseQueue = [[NSOperationQueue alloc] init];
     self.parseQueue.maxConcurrentOperationCount = 1; // Serial queue
 
@@ -532,94 +523,61 @@ NS_INLINE void MPFreeHTMLRenderer(hoedown_renderer *htmlRenderer)
 
 #pragma mark - Public
     
-- (void)parseAndRenderWithMaxDelay:(NSTimeInterval)maxDelay {
-    [self.parseQueue cancelAllOperations];
-    [self.parseQueue addOperationWithBlock:^{
-        // Fetch the markdown (from the main thread)
-        __block NSString *markdown;
-        dispatch_sync(dispatch_get_main_queue(), ^{
-            markdown = [[self.dataSource rendererMarkdown:self] copy];
-        });
-
-        // Parse in backgound
-        [self parseMarkdown:markdown];
-        
-        // Wait untils is renderer has finished loading OR until the maxDelay has passed
-        // This should result in overall faster update times
-        NSDate *start = [NSDate date];
-        __block BOOL rendererIsLoading = true;
-        while (rendererIsLoading || [start timeIntervalSinceNow] >= maxDelay) {
-            dispatch_sync(dispatch_get_main_queue(), ^{
-                rendererIsLoading = [self.dataSource rendererLoading];
-            });
-        }
-        
-        // Render on main thread
-        dispatch_async(dispatch_get_main_queue(), ^{
-            [self render];
-        });
-    }];
-}
-
 - (void)parseAndRenderNow
 {
-    [self parseAndRenderWithMaxDelay:0];
-}
-
-- (void)parseAndRenderLater
-{
-    [self parseAndRenderWithMaxDelay:0.5];
-}
-
-- (void)parseIfPreferencesChanged
-{
+    // 在主线程取得一次完整快照，后台解析时不读编辑器和偏好设置。
     id<MPRendererDelegate> delegate = self.delegate;
-    if ([delegate rendererExtensions:self] != self.extensions
-            || [delegate rendererHasSmartyPants:self] != self.smartypants
-            || [delegate rendererRendersTOC:self] != self.TOC
-            || [delegate rendererDetectsFrontMatter:self] != self.frontMatter)
-    {
-        [self parseMarkdown:[self.dataSource rendererMarkdown:self]];
-    }
-}
+    NSString *source = [[self.dataSource rendererMarkdown:self] copy] ?: @"";
+    int flags = self.rendererFlags;
+    int extensions = self.extensions = [delegate rendererExtensions:self];
+    BOOL smartypants = self.smartypants = [delegate rendererHasSmartyPants:self];
+    BOOL frontMatter = self.frontMatter = [delegate rendererDetectsFrontMatter:self];
+    BOOL toc = self.TOC = [delegate rendererRendersTOC:self];
+    NSUInteger revision = ++self.parseRevision;
+    [self.parseQueue cancelAllOperations];
+    __weak typeof(self) weakSelf = self;
+    [self.parseQueue addOperationWithBlock:^{
+        NSString *markdown = source;
+        NSString *front = nil;
+        if (frontMatter)
+        {
+            NSUInteger offset = 0;
+            front = [[markdown frontMatter:&offset] HTMLTable];
+            markdown = [markdown substringFromIndex:offset];
+        }
+        NSMutableArray *languages = [NSMutableArray array];
+        hoedown_renderer *renderer = MPCreateHTMLRenderer(flags, languages);
+        hoedown_renderer *tocRenderer = toc ? MPCreateHTMLTOCRenderer() : NULL;
+        NSString *html = MPHTMLFromMarkdown(markdown, extensions, smartypants,
+                                             front, renderer, tocRenderer);
+        if (tocRenderer)
+            hoedown_html_renderer_free(tocRenderer);
+        MPFreeHTMLRenderer(renderer);
 
-- (void)parseMarkdown:(NSString *)markdown {
-    [self.currentLanguages removeAllObjects];
-    
-    id<MPRendererDelegate> delegate = self.delegate;
-    int extensions = [delegate rendererExtensions:self];
-    BOOL smartypants = [delegate rendererHasSmartyPants:self];
-    BOOL hasFrontMatter = [delegate rendererDetectsFrontMatter:self];
-    BOOL hasTOC = [delegate rendererRendersTOC:self];
-    
-    id frontMatter = nil;
-    if (hasFrontMatter)
-    {
-        NSUInteger offset = 0;
-        frontMatter = [markdown frontMatter:&offset];
-        markdown = [markdown substringFromIndex:offset];
-    }
-    hoedown_renderer *htmlRenderer = MPCreateHTMLRenderer(self);
-    hoedown_renderer *tocRenderer = NULL;
-    if (hasTOC)
-    tocRenderer = MPCreateHTMLTOCRenderer();
-    self.currentHtml = MPHTMLFromMarkdown(
-                                          markdown, extensions, smartypants, [frontMatter HTMLTable],
-                                          htmlRenderer, tocRenderer);
-    if (tocRenderer)
-    hoedown_html_renderer_free(tocRenderer);
-    MPFreeHTMLRenderer(htmlRenderer);
-    
-    self.extensions = extensions;
-    self.smartypants = smartypants;
-    self.TOC = hasTOC;
-    self.frontMatter = hasFrontMatter;
+        // 已经在执行的任务无法取消，只将最后一次编辑的结果交给预览。
+        dispatch_async(dispatch_get_main_queue(), ^{
+            typeof(self) strongSelf = weakSelf;
+            if (!strongSelf || revision != strongSelf.parseRevision)
+                return;
+            strongSelf.currentHtml = html;
+            strongSelf.currentLanguages = languages;
+            [strongSelf render];
+        });
+    }];
 }
 
 - (void)renderIfPreferencesChanged
 {
     BOOL changed = NO;
     id<MPRendererDelegate> d = self.delegate;
+    if ([d rendererExtensions:self] != self.extensions
+            || [d rendererHasSmartyPants:self] != self.smartypants
+            || [d rendererRendersTOC:self] != self.TOC
+            || [d rendererDetectsFrontMatter:self] != self.frontMatter)
+    {
+        [self parseAndRenderNow];
+        return;
+    }
     if ([d rendererHasSyntaxHighlighting:self] != self.syntaxHighlighting)
         changed = YES;
     else if ([d rendererHasMermaid:self] != self.mermaid)
@@ -645,8 +603,8 @@ NS_INLINE void MPFreeHTMLRenderer(hoedown_renderer *htmlRenderer)
 
     NSString *title = [self.dataSource rendererHTMLTitle:self];
     NSString *html = MPGetHTML(
-        title, self.currentHtml, self.stylesheets, MPAssetFullLink,
-        self.scripts, MPAssetFullLink);
+        title, self.currentHtml, self.stylesheets, MPAssetEmbedded,
+        self.scripts, MPAssetEmbedded);
     [delegate renderer:self didProduceHTMLOutput:html];
 
     self.styleName = [delegate rendererStyleName:self];

@@ -26,8 +26,6 @@ typedef NS_ENUM(NSUInteger, MPCodeBlockAccessoryType)
 @property (weak) id<MPRendererDelegate> delegate;
 
 - (void)parseAndRenderNow;
-- (void)parseAndRenderLater;
-- (void)parseIfPreferencesChanged;
 - (void)renderIfPreferencesChanged;
 - (void)render;
 
@@ -40,7 +38,6 @@ typedef NS_ENUM(NSUInteger, MPCodeBlockAccessoryType)
 
 @protocol MPRendererDataSource <NSObject>
 
-- (BOOL)rendererLoading;
 - (NSString *)rendererMarkdown:(MPRenderer *)renderer;
 - (NSString *)rendererHTMLTitle:(MPRenderer *)renderer;
 

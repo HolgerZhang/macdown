@@ -4,6 +4,7 @@
 //
 //  Created by Tzu-ping Chung  on 6/06/2014.
 //  Copyright (c) 2014 Tzu-ping Chung . All rights reserved.
+//  Portions Copyright (c) 2026 Roberto Bissanti.
 //
 
 #import "MPDocument.h"
@@ -19,7 +20,6 @@
 #import "NSPasteboard+Types.h"
 #import "NSString+Lookup.h"
 #import "NSTextView+Autocomplete.h"
-#import "DOMNode+Text.h"
 #import "MPPreferences.h"
 #import "MPDocumentSplitView.h"
 #import "MPEditorView.h"
@@ -27,10 +27,7 @@
 #import "MPPreferencesViewController.h"
 #import "MPEditorPreferencesViewController.h"
 #import "MPExportPanelAccessoryViewController.h"
-#import "MPMathJaxListener.h"
-#import "WebView+WebViewPrivateHeaders.h"
 #import "MPToolbarController.h"
-#import <JavaScriptCore/JavaScriptCore.h>
 
 static NSString * const kMPDefaultAutosaveName = @"Untitled";
 
@@ -44,7 +41,7 @@ NS_INLINE NSString *MPEditorPreferenceKeyWithValueKey(NSString *key)
     return [NSString stringWithFormat:@"editor%@%@", first, rest];
 }
 
-NS_INLINE NSDictionary *MPEditorKeysToObserve()
+NS_INLINE NSDictionary *MPEditorKeysToObserve(void)
 {
     static NSDictionary *keys = nil;
     static dispatch_once_t token;
@@ -61,7 +58,7 @@ NS_INLINE NSDictionary *MPEditorKeysToObserve()
     return keys;
 }
 
-NS_INLINE NSSet *MPEditorPreferencesToObserve()
+NS_INLINE NSSet *MPEditorPreferencesToObserve(void)
 {
     static NSSet *keys = nil;
     static dispatch_once_t token;
@@ -70,7 +67,8 @@ NS_INLINE NSSet *MPEditorPreferencesToObserve()
             @"editorBaseFontInfo", @"extensionFootnotes",
             @"editorHorizontalInset", @"editorVerticalInset",
             @"editorWidthLimited", @"editorMaximumWidth", @"editorLineSpacing",
-            @"editorOnRight", @"editorStyleName", @"editorShowWordCount",
+            @"editorOnRight", @"previewZoomRelativeToBaseFontSize",
+            @"editorStyleName", @"editorShowWordCount",
             @"editorScrollsPastEnd", nil
         ];
     });
@@ -85,20 +83,6 @@ NS_INLINE NSString *MPRectStringForAutosaveName(NSString *name)
     return rectString;
 }
 
-NS_INLINE NSColor *MPGetWebViewBackgroundColor(WebView *webview)
-{
-    DOMDocument *doc = webview.mainFrameDocument;
-    DOMNodeList *nodes = [doc getElementsByTagName:@"body"];
-    if (!nodes.length)
-        return nil;
-
-    id bodyNode = [nodes item:0];
-    DOMCSSStyleDeclaration *style = [doc getComputedStyle:bodyNode
-                                            pseudoElement:nil];
-    return [NSColor colorWithHTMLName:[style backgroundColor]];
-}
-
-
 @implementation NSURL (Convert)
 
 - (NSString *)absoluteBaseURLString
@@ -108,16 +92,6 @@ NS_INLINE NSColor *MPGetWebViewBackgroundColor(WebView *webview)
     base = [base componentsSeparatedByString:@"?"].firstObject;
     base = [base componentsSeparatedByString:@"#"].firstObject;
     return base;
-}
-
-@end
-
-
-@implementation WebView (Shortcut)
-
-- (NSScrollView *)enclosingScrollView
-{
-    return self.mainFrame.frameView.documentView.enclosingScrollView;
 }
 
 @end
@@ -172,9 +146,7 @@ NS_INLINE NSColor *MPGetWebViewBackgroundColor(WebView *webview)
 
 @interface MPDocument ()
     <NSSplitViewDelegate, NSTextViewDelegate,
-#if __MAC_OS_X_VERSION_MAX_ALLOWED >= 101100
-     WebEditingDelegate, WebFrameLoadDelegate, WebPolicyDelegate, WebResourceLoadDelegate,
-#endif
+     WKNavigationDelegate, WKScriptMessageHandler,
      MPAutosaving, MPRendererDataSource, MPRendererDelegate>
 
 typedef NS_ENUM(NSUInteger, MPWordCountType) {
@@ -188,7 +160,9 @@ typedef NS_ENUM(NSUInteger, MPWordCountType) {
 @property (weak) IBOutlet NSView *editorContainer;
 @property (weak) IBOutlet MPEditorView *editor;
 @property (weak) IBOutlet NSLayoutConstraint *editorPaddingBottom;
-@property (weak) IBOutlet WebView *preview;
+@property (weak) IBOutlet NSView *previewPlaceholder;
+@property (weak) WKWebView *preview;
+@property (strong) WKNavigation *previewNavigation;
 @property (weak) IBOutlet NSPopUpButton *wordCountWidget;
 @property (strong) IBOutlet MPToolbarController *toolbarController;
 @property (copy, nonatomic) NSString *autosaveName;
@@ -210,46 +184,21 @@ typedef NS_ENUM(NSUInteger, MPWordCountType) {
 @property (strong) NSMenuItem *charMenuItem;
 @property (strong) NSMenuItem *charNoSpacesMenuItem;
 @property (nonatomic) BOOL needsToUnregister;
-@property (nonatomic) BOOL alreadyRenderingInWeb;
-@property (nonatomic) BOOL renderToWebPending;
 @property (strong) NSArray<NSNumber *> *webViewHeaderLocations;
 @property (strong) NSArray<NSNumber *> *editorHeaderLocations;
 @property (nonatomic) BOOL inLiveScroll;
+// 预览尺寸和背景颜色由 WKWebView 异步返回。
+@property CGFloat cachedPreviewContentHeight;
+@property (strong) NSColor *cachedPreviewBackgroundColor;
 
 // Store file content in initializer until nib is loaded.
 @property (copy) NSString *loadedString;
 
 - (void)scaleWebview;
 - (void)syncScrollers;
--(void) updateHeaderLocations;
+- (void)updateHeaderLocationsWithCompletion:(void (^)(void))completion;
 
 @end
-
-static void (^MPGetPreviewLoadingCompletionHandler(MPDocument *doc))()
-{
-    __weak MPDocument *weakObj = doc;
-    return ^{
-        WebView *webView = weakObj.preview;
-        NSWindow *window = webView.window;
-        @synchronized(window) {
-            if (window.isFlushWindowDisabled)
-                [window enableFlushWindow];
-        }
-        [weakObj scaleWebview];
-        if (weakObj.preferences.editorSyncScrolling)
-        {
-            [weakObj updateHeaderLocations];
-            [weakObj syncScrollers];
-        }
-        else
-        {
-            NSClipView *contentView = webView.enclosingScrollView.contentView;
-            NSRect bounds = contentView.bounds;
-            bounds.origin.y = weakObj.lastPreviewScrollTop;
-            contentView.bounds = bounds;
-        }
-    };
-}
 
 
 @implementation MPDocument
@@ -383,6 +332,8 @@ static void (^MPGetPreviewLoadingCompletionHandler(MPDocument *doc))()
     self.renderer = [[MPRenderer alloc] init];
     self.renderer.dataSource = self;
     self.renderer.delegate = self;
+    self.renderer.rendererFlags = self.preferences.rendererFlags;
+    self.manualRender = self.preferences.markdownManualRender;
 
     for (NSString *key in MPEditorPreferencesToObserve())
     {
@@ -396,10 +347,27 @@ static void (^MPGetPreviewLoadingCompletionHandler(MPDocument *doc))()
     }
 
     self.editor.postsFrameChangedNotifications = YES;
-    self.preview.frameLoadDelegate = self;
-    self.preview.policyDelegate = self;
-    self.preview.editingDelegate = self;
-    self.preview.resourceLoadDelegate = self;
+
+    WKWebViewConfiguration *configuration = [[WKWebViewConfiguration alloc] init];
+    WKUserContentController *content = configuration.userContentController;
+    [content addScriptMessageHandler:self name:@"previewScroll"];
+    [content addScriptMessageHandler:self name:@"mathJaxListener"];
+    NSString *listener =
+        @"window.addEventListener('scroll', () => {"
+        @"window.webkit.messageHandlers.previewScroll.postMessage(window.scrollY);"
+        @"}, {passive:true});";
+    [content addUserScript:[[WKUserScript alloc] initWithSource:listener
+        injectionTime:WKUserScriptInjectionTimeAtDocumentEnd forMainFrameOnly:YES]];
+
+    NSView *placeholder = self.previewPlaceholder;
+    WKWebView *preview = [[WKWebView alloc] initWithFrame:placeholder.frame
+                                           configuration:configuration];
+    preview.translatesAutoresizingMaskIntoConstraints =
+        placeholder.translatesAutoresizingMaskIntoConstraints;
+    preview.autoresizingMask = placeholder.autoresizingMask;
+    preview.navigationDelegate = self;
+    [self.splitView replaceSubview:placeholder with:preview];
+    self.preview = preview;
 
     NSNotificationCenter *center = [NSNotificationCenter defaultCenter];
     [center addObserver:self selector:@selector(editorTextDidChange:)
@@ -422,12 +390,6 @@ static void (^MPGetPreviewLoadingCompletionHandler(MPDocument *doc))()
     [center addObserver:self selector:@selector(didEndLiveScroll:)
                    name:NSScrollViewDidEndLiveScrollNotification
                  object:self.editor.enclosingScrollView];
-    if (kCFCoreFoundationVersionNumber >= kCFCoreFoundationVersionNumber10_9)
-    {
-        [center addObserver:self selector:@selector(previewDidLiveScroll:)
-                       name:NSScrollViewDidEndLiveScrollNotification
-                     object:self.preview.enclosingScrollView];
-    }
 
     self.needsToUnregister = YES;
 
@@ -483,9 +445,10 @@ static void (^MPGetPreviewLoadingCompletionHandler(MPDocument *doc))()
         self.highlighter.targetTextView = nil;
         self.highlighter = nil;
         self.renderer = nil;
-        self.preview.frameLoadDelegate = nil;
-        self.preview.policyDelegate = nil;
-
+        self.preview.navigationDelegate = nil;
+        [self.preview stopLoading];
+        self.previewNavigation = nil;
+        [self.preview.configuration.userContentController removeAllScriptMessageHandlers];
         [[NSNotificationCenter defaultCenter] removeObserver:self];
 
         NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
@@ -507,6 +470,14 @@ static void (^MPGetPreviewLoadingCompletionHandler(MPDocument *doc))()
 + (NSArray *)writableTypes
 {
     return @[@"net.daringfireball.markdown"];
+}
+
+- (void)setFileURL:(NSURL *)url
+{
+    NSURL *oldURL = self.fileURL;
+    [super setFileURL:url];
+    if (self.renderer && ![oldURL isEqual:self.fileURL])
+        [self.renderer render];
 }
 
 - (BOOL)isDocumentEdited
@@ -625,8 +596,10 @@ static void (^MPGetPreviewLoadingCompletionHandler(MPDocument *doc))()
     NSPrintInfo *info = [self.printInfo copy];
     [info.dictionary addEntriesFromDictionary:printSettings];
 
-    WebFrameView *view = self.preview.mainFrame.frameView;
-    NSPrintOperation *op = [view printOperationWithPrintInfo:info];
+    // WebKit 的打印视图初始尺寸为零，需要先设置纸张尺寸。
+    NSPrintOperation *op = [self.preview printOperationWithPrintInfo:info];
+    op.view.frame = NSMakeRect(0, 0,
+                                info.paperSize.width, info.paperSize.height);
     return op;
 }
 
@@ -830,148 +803,88 @@ static void (^MPGetPreviewLoadingCompletionHandler(MPDocument *doc))()
 }
 
 
-#pragma mark - WebResourceLoadDelegate
+#pragma mark - WKNavigationDelegate
 
-- (NSURLRequest *)webView:(WebView *)sender resource:(id)identifier willSendRequest:(NSURLRequest *)request redirectResponse:(NSURLResponse *)redirectResponse fromDataSource:(WebDataSource *)dataSource
+- (void)previewDidFinishLoadingContent
 {
-    
-    if ([[request.URL lastPathComponent] isEqualToString:@"MathJax.js"])
+    [self scaleWebview];
+    if (self.preferences.editorSyncScrolling)
     {
-        NSURLComponents *origComps = [NSURLComponents componentsWithURL:[request URL] resolvingAgainstBaseURL:YES];
-        NSURLComponents *updatedComps = [NSURLComponents componentsWithURL:[[NSBundle mainBundle] URLForResource:@"MathJax" withExtension:@"js" subdirectory:@"MathJax"] resolvingAgainstBaseURL:NO];
-        [updatedComps setQueryItems:[origComps queryItems]];
-        
-        request = [NSURLRequest requestWithURL:[updatedComps URL]];
-    }
-    
-    return request;
-}
-
-#pragma mark - WebFrameLoadDelegate
-
-- (void)webView:(WebView *)sender didCommitLoadForFrame:(WebFrame *)frame
-{
-    NSWindow *window = sender.window;
-    @synchronized(window) {
-        if (!window.isFlushWindowDisabled)
-            [window disableFlushWindow];
-    }
-
-    // If MathJax is off, the on-completion callback will be invoked directly
-    // when loading is done (in -webView:didFinishLoadForFrame:).
-    if (self.preferences.htmlMathJax)
-    {
-        MPMathJaxListener *listener = [[MPMathJaxListener alloc] init];
-        [listener addCallback:MPGetPreviewLoadingCompletionHandler(self)
-                       forKey:@"End"];
-        [sender.windowScriptObject setValue:listener forKey:@"MathJaxListener"];
-    }
-}
-
-- (void)webView:(WebView *)sender didFinishLoadForFrame:(WebFrame *)frame
-{
-    // If MathJax is on, the on-completion callback will be invoked by the
-    // JavaScript handler injected in -webView:didCommitLoadForFrame:.
-    if (!self.preferences.htmlMathJax)
-    {
-        id callback = MPGetPreviewLoadingCompletionHandler(self);
-        NSOperationQueue *queue = [NSOperationQueue mainQueue];
-        [queue addOperationWithBlock:callback];
-    }
-
-    self.isPreviewReady = YES;
-
-    // Update word count
-    if (self.preferences.editorShowWordCount)
-        [self updateWordCount];
-    
-    self.alreadyRenderingInWeb = NO;
-
-    if (self.renderToWebPending)
-        [self.renderer parseAndRenderNow];
-
-    self.renderToWebPending = NO;
-}
-
-- (void)webView:(WebView *)sender didFailLoadWithError:(NSError *)error
-       forFrame:(WebFrame *)frame
-{
-    [self webView:sender didFinishLoadForFrame:frame];
-    
-    self.alreadyRenderingInWeb = NO;
-
-    if (self.renderToWebPending)
-        [self.renderer parseAndRenderNow];
-
-    self.renderToWebPending = NO;
-}
-
-
-#pragma mark - WebPolicyDelegate
-
-- (void)webView:(WebView *)webView
-                decidePolicyForNavigationAction:(NSDictionary *)information
-        request:(NSURLRequest *)request frame:(WebFrame *)frame
-                decisionListener:(id<WebPolicyDecisionListener>)listener
-{
-    switch ([information[WebActionNavigationTypeKey] integerValue])
-    {
-        case WebNavigationTypeLinkClicked:
-            // If the target is exactly as the current one, ignore.
-            if ([self.currentBaseUrl isEqual:request.URL])
-            {
-                [listener ignore];
-                return;
-            }
-            // If this is a different page, intercept and handle ourselves.
-            else if (![self isCurrentBaseUrl:request.URL])
-            {
-                [listener ignore];
-                [self openOrCreateFileForUrl:request.URL];
-                return;
-            }
-            // Otherwise this is somewhere else on the same page. Jump there.
-            break;
-        default:
-            break;
-    }
-    [listener use];
-}
-
-
-#pragma mark - WebEditingDelegate
-
-- (BOOL)webView:(WebView *)webView doCommandBySelector:(SEL)selector
-{
-    if (selector == @selector(copy:))
-    {
-        NSString *html = webView.selectedDOMRange.markupString;
-
-        // Inject the HTML content later so that it doesn't get cleared during
-        // the native copy operation.
-        [[NSOperationQueue mainQueue] addOperationWithBlock:^{
-            NSPasteboard *pb = [NSPasteboard generalPasteboard];
-            if (![pb stringForType:@"public.html"])
-                [pb setString:html forType:@"public.html"];
+        __weak typeof(self) weakSelf = self;
+        [self updateHeaderLocationsWithCompletion:^{
+            [weakSelf syncScrollers];
         }];
     }
-    return NO;
+    else
+    {
+        NSString *js = [NSString stringWithFormat:
+            @"window.scrollTo(0, %f);", self.lastPreviewScrollTop];
+        [self.preview evaluateJavaScript:js completionHandler:nil];
+    }
+    [self updatePreviewBackgroundColorCache];
 }
 
-#pragma mark - WebUIDelegate
-
-- (NSUInteger)webView:(WebView *)webView
-        dragDestinationActionMaskForDraggingInfo:(id<NSDraggingInfo>)info
+- (void)webView:(WKWebView *)webView didFinishNavigation:(WKNavigation *)navigation
 {
-    return WebDragDestinationActionNone;
+    if (navigation != self.previewNavigation)
+        return;
+
+    self.isPreviewReady = YES;
+    [self previewDidFinishLoadingContent];
+    if (self.preferences.editorShowWordCount)
+        [self updateWordCount];
 }
+
+- (void)webViewWebContentProcessDidTerminate:(WKWebView *)webView
+{
+    [self.renderer render];
+}
+
+- (void)webView:(WKWebView *)webView
+    decidePolicyForNavigationAction:(WKNavigationAction *)navigationAction
+                    decisionHandler:(void (^)(WKNavigationActionPolicy))decisionHandler
+{
+    NSURL *url = navigationAction.request.URL;
+    if (navigationAction.navigationType == WKNavigationTypeLinkActivated)
+    {
+        // If the target is exactly as the current one, ignore.
+        if ([self.currentBaseUrl isEqual:url])
+        {
+            decisionHandler(WKNavigationActionPolicyCancel);
+            return;
+        }
+        // If this is a different page, intercept and handle ourselves.
+        if (![self isCurrentBaseUrl:url])
+        {
+            decisionHandler(WKNavigationActionPolicyCancel);
+            [self openOrCreateFileForUrl:url];
+            return;
+        }
+        // Otherwise this is somewhere else on the same page. Let it jump there.
+    }
+    decisionHandler(WKNavigationActionPolicyAllow);
+}
+
+
+#pragma mark - WKScriptMessageHandler
+
+- (void)userContentController:(WKUserContentController *)userContentController
+       didReceiveScriptMessage:(WKScriptMessage *)message
+{
+    if (!message.frameInfo.isMainFrame || !self.isPreviewReady)
+        return;
+    if ([message.name isEqualToString:@"mathJaxListener"])
+        [self previewDidFinishLoadingContent];
+    else if ([message.name isEqualToString:@"previewScroll"])
+    {
+        if ([message.body isKindOfClass:[NSNumber class]])
+            self.lastPreviewScrollTop = [(NSNumber *)message.body doubleValue];
+    }
+}
+
 
 #pragma mark - MPRendererDataSource
 
-- (BOOL)rendererLoading {
-	return self.preview.loading;
-}
-    
 - (NSString *)rendererMarkdown:(MPRenderer *)renderer
 {
     return self.editor.string;
@@ -1043,16 +956,8 @@ static void (^MPGetPreviewLoadingCompletionHandler(MPDocument *doc))()
 
 - (void)renderer:(MPRenderer *)renderer didProduceHTMLOutput:(NSString *)html
 {
-    if (self.alreadyRenderingInWeb)
-    {
-        self.renderToWebPending = YES;
-        return;
-    }
-    
     if (self.printing)
         return;
-    
-    self.alreadyRenderingInWeb = YES;
 
     // Delayed copying for -copyHtml.
     if (self.copying)
@@ -1063,57 +968,11 @@ static void (^MPGetPreviewLoadingCompletionHandler(MPDocument *doc))()
         [pasteboard writeObjects:@[self.renderer.currentHtml]];
     }
 
-    NSURL *baseUrl = self.fileURL;
-    if (!baseUrl)   // Unsaved doument; just use the default URL.
-        baseUrl = self.preferences.htmlDefaultDirectoryUrl;
-
-    self.manualRender = self.preferences.markdownManualRender;
-
-#if 0
-    // Unfortunately this DOM-replacing causes a lot of problems...
-    // 1. MathJax needs to be triggered.
-    // 2. Prism rendering is lost.
-    // 3. Potentially more.
-    // Essentially all JavaScript needs to be run again after we replace
-    // the DOM. I have no idea how many more problems there are, so we'll have
-    // to back off from the path for now... :(
-
-    // If we're working on the same document, try not to reload.
-    if (self.isPreviewReady && [self.currentBaseUrl isEqualTo:baseUrl])
-    {
-        // HACK: Ideally we should only inject the parts that changed, and only
-        // get the parts we need. For now we only get a complete HTML codument,
-        // and rely on regex to get the parts we want in the DOM.
-
-        // Use the existing tree if available, and replace the content.
-        DOMDocument *doc = self.preview.mainFrame.DOMDocument;
-        DOMNodeList *htmlNodes = [doc getElementsByTagName:@"html"];
-        if (htmlNodes.length >= 1)
-        {
-            static NSString *pattern = @"<html>(.*)</html>";
-            static int opts = NSRegularExpressionDotMatchesLineSeparators;
-
-            // Find things inside the <html> tag.
-            NSRegularExpression *regex =
-                [[NSRegularExpression alloc] initWithPattern:pattern
-                                                     options:opts error:NULL];
-            NSTextCheckingResult *result =
-                [regex firstMatchInString:html options:0
-                                    range:NSMakeRange(0, html.length)];
-            html = [html substringWithRange:[result rangeAtIndex:1]];
-
-            // Replace everything in the old <html> tag.
-            DOMElement *htmlNode = (DOMElement *)[htmlNodes item:0];
-            htmlNode.innerHTML = html;
-
-            return;
-        }
-    }
-#endif
-
-    // Reload the page if there's not valid tree to work with.
-    [self.preview.mainFrame loadHTMLString:html baseURL:baseUrl];
-    self.currentBaseUrl = baseUrl;
+    // 用目录作为基准地址，在只读目录和未保存的文档中也能解析相对路径。
+    self.currentBaseUrl = self.fileURL.URLByDeletingLastPathComponent
+        ?: self.preferences.htmlDefaultDirectoryUrl;
+    self.isPreviewReady = NO;
+    self.previewNavigation = [self.preview loadHTMLString:html baseURL:self.currentBaseUrl];
 }
 
 
@@ -1122,7 +981,7 @@ static void (^MPGetPreviewLoadingCompletionHandler(MPDocument *doc))()
 - (void)editorTextDidChange:(NSNotification *)notification
 {
     if (self.needsHtml)
-        [self.renderer parseAndRenderLater];
+        [self.renderer parseAndRenderNow];
 }
 
 - (void)userDefaultsDidChange:(NSNotification *)notification
@@ -1131,16 +990,21 @@ static void (^MPGetPreviewLoadingCompletionHandler(MPDocument *doc))()
 
     // Force update if we're switching from manual to auto, or renderer settings
     // changed.
+    BOOL wasManual = self.manualRender;
+    self.manualRender = self.preferences.markdownManualRender;
     int rendererFlags = self.preferences.rendererFlags;
-    if ((!self.preferences.markdownManualRender && self.manualRender)
-            || renderer.rendererFlags != rendererFlags)
+    if ((wasManual && !self.manualRender) || renderer.rendererFlags != rendererFlags)
     {
         renderer.rendererFlags = rendererFlags;
-        [renderer parseAndRenderLater];
+        [renderer parseAndRenderNow];
+    }
+    else if (!self.fileURL && self.currentBaseUrl &&
+             ![self.currentBaseUrl isEqual:self.preferences.htmlDefaultDirectoryUrl])
+    {
+        [renderer render];
     }
     else
     {
-        [renderer parseIfPreferencesChanged];
         [renderer renderIfPreferencesChanged];
     }
 }
@@ -1153,8 +1017,8 @@ static void (^MPGetPreviewLoadingCompletionHandler(MPDocument *doc))()
 
 - (void)willStartLiveScroll:(NSNotification *)notification
 {
-    [self updateHeaderLocations];
     _inLiveScroll = YES;
+    [self updateHeaderLocationsWithCompletion:nil];
 }
 
 -(void)didEndLiveScroll:(NSNotification *)notification
@@ -1164,20 +1028,27 @@ static void (^MPGetPreviewLoadingCompletionHandler(MPDocument *doc))()
 
 - (void)editorBoundsDidChange:(NSNotification *)notification
 {
-    if (!self.shouldHandleBoundsChange)
+    if (!self.shouldHandleBoundsChange || !self.isPreviewReady)
         return;
 
-    if (self.preferences.editorSyncScrolling)
+    if (!self.preferences.editorSyncScrolling)
+        return;
+
+    self.shouldHandleBoundsChange = NO;
+    if (_inLiveScroll)
     {
-        @synchronized(self) {
-            self.shouldHandleBoundsChange = NO;
-            if(!_inLiveScroll){
-                [self updateHeaderLocations];
-            }
-            
-            [self syncScrollers];
-            self.shouldHandleBoundsChange = YES;
-        }
+        // Header locations were already fetched in -willStartLiveScroll:;
+        // this is pure native geometry math, still fully synchronous.
+        [self syncScrollers];
+        self.shouldHandleBoundsChange = YES;
+    }
+    else
+    {
+        __weak typeof(self) weakSelf = self;
+        [self updateHeaderLocationsWithCompletion:^{
+            [weakSelf syncScrollers];
+            weakSelf.shouldHandleBoundsChange = YES;
+        }];
     }
 }
 
@@ -1192,13 +1063,6 @@ static void (^MPGetPreviewLoadingCompletionHandler(MPDocument *doc))()
 {
     [self render:nil];
 }
-
-- (void)previewDidLiveScroll:(NSNotification *)notification
-{
-    NSClipView *contentView = self.preview.enclosingScrollView.contentView;
-    self.lastPreviewScrollTop = contentView.bounds.origin.y;
-}
-
 
 #pragma mark - KVO
 
@@ -1227,9 +1091,8 @@ static void (^MPGetPreviewLoadingCompletionHandler(MPDocument *doc))()
 
 - (IBAction)copyHtml:(id)sender
 {
-    // Dis-select things in WebView so that it's more obvious we're NOT
-    // respecting the selection range.
-    [self.preview setSelectedDOMRange:nil affinity:NSSelectionAffinityUpstream];
+    [self.preview evaluateJavaScript:@"window.getSelection().removeAllRanges();"
+                    completionHandler:nil];
 
     // If the preview is hidden, the HTML are not updating on text change.
     // Perform one extra rendering so that the HTML is up to date, and do the
@@ -1485,7 +1348,7 @@ static void (^MPGetPreviewLoadingCompletionHandler(MPDocument *doc))()
 
 - (IBAction)render:(id)sender
 {
-    [self.renderer parseAndRenderLater];
+    [self.renderer parseAndRenderNow];
 }
 
 
@@ -1575,7 +1438,8 @@ static void (^MPGetPreviewLoadingCompletionHandler(MPDocument *doc))()
         self.editorContainer.layer = layer;
     }
     
-    if ([changedKey isEqualToString:@"editorBaseFontInfo"])
+    if ([changedKey isEqualToString:@"editorBaseFontInfo"]
+            || [changedKey isEqualToString:@"previewZoomRelativeToBaseFontSize"])
     {
         [self scaleWebview];
     }
@@ -1666,13 +1530,11 @@ static void (^MPGetPreviewLoadingCompletionHandler(MPDocument *doc))()
 {
     if (!self.editorVisible)
     {
-        // If the editor is not visible, detect preview's background color via
-        // DOM query and use it instead. This is more expensive; we should try
-        // to avoid it.
-        // TODO: Is it possible to cache this until the user switches the style?
-        // Will need to take account of the user MODIFIES the style without
-        // switching. Complicated. This will do for now.
-        self.splitView.dividerColor = MPGetWebViewBackgroundColor(self.preview);
+        // Preview background color is fetched asynchronously (see
+        // -updatePreviewBackgroundColorCache) and cached, since WKWebView
+        // has no synchronous DOM access. Until the first fetch completes
+        // this falls back to nil (transparent divider).
+        self.splitView.dividerColor = self.cachedPreviewBackgroundColor;
     }
     else if (!self.previewVisible)
     {
@@ -1688,10 +1550,35 @@ static void (^MPGetPreviewLoadingCompletionHandler(MPDocument *doc))()
     }
 }
 
+// Fetches the preview's rendered body background color asynchronously and
+// caches it for -redrawDivider to read synchronously. Called after every
+// successful preview load (see -previewDidFinishLoadingContent).
+- (void)updatePreviewBackgroundColorCache
+{
+    NSString *js = @"getComputedStyle(document.body).backgroundColor";
+    __weak typeof(self) weakSelf = self;
+    [self.preview evaluateJavaScript:js completionHandler:^(id result, NSError *error) {
+        if (![result isKindOfClass:[NSString class]])
+            return;
+        NSColor *color = [NSColor colorWithHTMLName:(NSString *)result];
+        if (!color)
+            return;
+        __strong typeof(weakSelf) strongSelf = weakSelf;
+        if (!strongSelf)
+            return;
+        strongSelf.cachedPreviewBackgroundColor = color;
+        if (!strongSelf.editorVisible)
+            [strongSelf redrawDivider];
+    }];
+}
+
 - (void)scaleWebview
 {
     if (!self.preferences.previewZoomRelativeToBaseFontSize)
+    {
+        self.preview.pageZoom = 1;
         return;
+    }
 
     CGFloat fontSize = self.preferences.editorBaseFontSize;
     if (fontSize <= 0.0)
@@ -1699,48 +1586,24 @@ static void (^MPGetPreviewLoadingCompletionHandler(MPDocument *doc))()
 
     static const CGFloat defaultSize = 14.0;
     CGFloat scale = fontSize / defaultSize;
-    
-#if 0
-    // Sadly, this doesn’t work correctly.
-    // It looks fine, but selections are offset relative to the mouse cursor.
-    NSScrollView *previewScrollView =
-    self.preview.mainFrame.frameView.documentView.enclosingScrollView;
-    NSClipView *previewContentView = previewScrollView.contentView;
-    [previewContentView scaleUnitSquareToSize:NSMakeSize(scale, scale)];
-    [previewContentView setNeedsDisplay:YES];
-#else
-    // Warning: this is private webkit API and NOT App Store-safe!
-    [self.preview setPageSizeMultiplier:scale];
-#endif
+
+    self.preview.pageZoom = scale;
 }
 
--(void) updateHeaderLocations
+- (void)updateHeaderLocationsWithCompletion:(void (^)(void))completion
 {
-    CGFloat offset = NSMinY(self.preview.enclosingScrollView.contentView.bounds);
+    // Cache the locations of all of the reference nodes in the editor view.
+    // This part is pure native geometry and stays fully synchronous.
     NSMutableArray<NSNumber *> *locations = [NSMutableArray array];
-
-    _webViewHeaderLocations = [[self.preview.mainFrame.javaScriptContext evaluateScript:@"var arr = Array.prototype.slice.call(document.querySelectorAll(\"h1, h2, h3, h4, h5, h6, img:only-child\")); arr.map(function(n){ return n.getBoundingClientRect().top })"] toArray];
-    
-    // add offset to all numbers
-    for (NSNumber *location in _webViewHeaderLocations)
-    {
-        [locations addObject:@([location floatValue] + offset)];
-    }
-    
-    _webViewHeaderLocations = [locations copy];
-    
-
-    // Next, cache the locations of all of the reference nodes in the editor view.
     NSInteger characterCount = 0;
     NSLayoutManager *layoutManager = [self.editor layoutManager];
     NSArray<NSString *> *documentLines = [self.editor.string componentsSeparatedByString:@"\n"];
-    [locations removeAllObjects];
 
     // These are the patterns for markdown headers and images respectively. we're only going to
     // handle images that are not inline with other text/images
-    NSRegularExpression *dashRegex = [NSRegularExpression regularExpressionWithPattern:@"^([-]+)$" options:0 error:nil];
-    NSRegularExpression *headerRegex = [NSRegularExpression regularExpressionWithPattern:@"^(#+)\\s" options:0 error:nil];
-    NSRegularExpression *imgRegex = [NSRegularExpression regularExpressionWithPattern:@"^!\\[[^\\]]*\\]\\([^)]*\\)$" options:0 error:nil];
+    NSRegularExpression *dashRegex = [NSRegularExpression regularExpressionWithPattern:@"^([-]+)$" options:0 error:NULL];
+    NSRegularExpression *headerRegex = [NSRegularExpression regularExpressionWithPattern:@"^(#+)\\s" options:0 error:NULL];
+    NSRegularExpression *imgRegex = [NSRegularExpression regularExpressionWithPattern:@"^!\\[[^\\]]*\\]\\([^)]*\\)$" options:0 error:NULL];
     BOOL previousLineHadContent = NO;
     
     CGFloat editorContentHeight = ceilf(NSHeight(self.editor.enclosingScrollView.documentView.bounds));
@@ -1757,7 +1620,7 @@ static void (^MPGetPreviewLoadingCompletionHandler(MPDocument *doc))()
             [headerRegex numberOfMatchesInString:line options:0 range:NSMakeRange(0, [line length])])
         {
             // Calculate where this header/image appears vertically in the editor
-            NSRange glyphRange = [layoutManager glyphRangeForCharacterRange:NSMakeRange(characterCount, [line length]) actualCharacterRange:nil];
+            NSRange glyphRange = [layoutManager glyphRangeForCharacterRange:NSMakeRange(characterCount, [line length]) actualCharacterRange:NULL];
             NSRect topRect = [layoutManager boundingRectForGlyphRange:glyphRange inTextContainer:[self.editor textContainer]];
             CGFloat headerY = NSMidY(topRect);
 
@@ -1772,14 +1635,45 @@ static void (^MPGetPreviewLoadingCompletionHandler(MPDocument *doc))()
     }
 
     _editorHeaderLocations = [locations copy];
+
+    NSString *js =
+        @"(function () {"
+        @"    var offset = window.scrollY;"
+        @"    var nodes = Array.prototype.slice.call(document.querySelectorAll("
+        @"        'h1, h2, h3, h4, h5, h6, img:only-child'));"
+        @"    var headers = nodes.map(function (n) {"
+        @"        return n.getBoundingClientRect().top + offset;"
+        @"    });"
+        @"    return { headers: headers, scrollHeight: document.documentElement.scrollHeight };"
+        @"})();";
+    __weak typeof(self) weakSelf = self;
+    WKNavigation *navigation = self.previewNavigation;
+    [self.preview evaluateJavaScript:js completionHandler:^(id result, NSError *error) {
+        __strong typeof(weakSelf) strongSelf = weakSelf;
+        if (!strongSelf)
+            return;
+        if (navigation == strongSelf.previewNavigation && [result isKindOfClass:[NSDictionary class]])
+        {
+            NSDictionary *dict = (NSDictionary *)result;
+            if ([dict[@"headers"] isKindOfClass:[NSArray class]])
+                strongSelf->_webViewHeaderLocations = dict[@"headers"];
+            if ([dict[@"scrollHeight"] isKindOfClass:[NSNumber class]])
+                strongSelf.cachedPreviewContentHeight =
+                    [dict[@"scrollHeight"] doubleValue];
+        }
+        if (completion)
+            completion();
+    }];
 }
 
 - (void)syncScrollers
 {
     CGFloat editorContentHeight = ceilf(NSHeight(self.editor.enclosingScrollView.documentView.bounds));
     CGFloat editorVisibleHeight = ceilf(NSHeight(self.editor.enclosingScrollView.contentView.bounds));
-    CGFloat previewContentHeight = ceilf(NSHeight(self.preview.enclosingScrollView.documentView.bounds));
-    CGFloat previewVisibleHeight = ceilf(NSHeight(self.preview.enclosingScrollView.contentView.bounds));
+    CGFloat previewContentHeight = ceilf(self.cachedPreviewContentHeight);
+    CGFloat previewVisibleHeight = ceil(NSHeight(self.preview.bounds) / self.preview.pageZoom);
+    if (!self.isPreviewReady || editorVisibleHeight <= 0 || !self.previewVisible)
+        return;
     NSInteger relativeHeaderIndex = -1; // -1 is start of document, before any other header
     CGFloat currY = NSMinY(self.editor.enclosingScrollView.contentView.bounds);
     CGFloat minY = 0;
@@ -1826,8 +1720,7 @@ static void (^MPGetPreviewLoadingCompletionHandler(MPDocument *doc))()
     // headers indexed by relativeHeaderIndex and relativeHeaderIndex+1.
     currY = MAX(0, currY - minY);
     maxY -= minY;
-    minY -= minY;
-    CGFloat percentScrolledBetweenHeaders = MAX(0, MIN(1.0, currY / maxY));
+    CGFloat percentScrolledBetweenHeaders = maxY > 0 ? MIN(1.0, currY / maxY) : 0;
     
     // Now that we know where the editor position is relative to two reference nodes,
     // we need to find the positions of those nodes in the HTML preview
@@ -1835,21 +1728,20 @@ static void (^MPGetPreviewLoadingCompletionHandler(MPDocument *doc))()
     CGFloat bottomHeaderY = previewContentHeight - previewVisibleHeight;
     
     // Find the Y positions in the preview window that we're scrolling between
-    if ([_webViewHeaderLocations count] > relativeHeaderIndex)
+    if (relativeHeaderIndex >= 0 && (NSUInteger)relativeHeaderIndex < _webViewHeaderLocations.count)
     {
         topHeaderY = floorf([_webViewHeaderLocations[relativeHeaderIndex] doubleValue]) - adjustmentForScroll;
     }
     
-    if (!interpolateToEndOfDocument && [_webViewHeaderLocations count] > relativeHeaderIndex + 1)
+    if (!interpolateToEndOfDocument && (NSUInteger)(relativeHeaderIndex + 1) < _webViewHeaderLocations.count)
     {
         bottomHeaderY = ceilf([_webViewHeaderLocations[relativeHeaderIndex + 1] doubleValue]) - adjustmentForScroll;
     }
     
     // Now we scroll percentScrolledBetweenHeaders percent between those two positions in the webview
     CGFloat previewY = topHeaderY + (bottomHeaderY - topHeaderY) * percentScrolledBetweenHeaders;
-    NSRect contentBounds = self.preview.enclosingScrollView.contentView.bounds;
-    contentBounds.origin.y = previewY;
-    self.preview.enclosingScrollView.contentView.bounds = contentBounds;
+    NSString *js = [NSString stringWithFormat:@"window.scrollTo(0, %f);", previewY];
+    [self.preview evaluateJavaScript:js completionHandler:nil];
 }
 
 - (void)setSplitViewDividerLocation:(CGFloat)ratio
@@ -1891,16 +1783,53 @@ static void (^MPGetPreviewLoadingCompletionHandler(MPDocument *doc))()
     return title;
 }
 
+// 行内代码按一个词计，代码块、脚本和样式不参与统计。
+static NSString * const kMPWordCountScript =
+    @"(() => {"
+    @" const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);"
+    @" const text = [], words = [];"
+    @" let node;"
+    @" while ((node = walker.nextNode())) {"
+    @"   const element = node.parentElement;"
+    @"   if (element.closest('script,style,pre code')) continue;"
+    @"   text.push(node.data);"
+    @"   if (!element.closest('code')) words.push(node.data);"
+    @" }"
+    @" const inline = [...document.querySelectorAll('code')].filter(n =>"
+    @"   !n.closest('pre') && n.textContent.trim()).length;"
+    @" const all = text.join('');"
+    @" return {words: words.join(' '), inline,"
+    @"   characters: all.replace(/[\\r\\n]/g,'').length,"
+    @"   charactersWithoutSpaces: all.replace(/\\s/g,'').length};"
+    @"})();";
+
 - (void)updateWordCount
 {
-    DOMNodeTextCount count = self.preview.mainFrame.DOMDocument.textCount;
+    __weak typeof(self) weakSelf = self;
+    if (!self.isPreviewReady)
+        return;
+    WKNavigation *navigation = self.previewNavigation;
+    [self.preview evaluateJavaScript:kMPWordCountScript
+                    completionHandler:^(id result, NSError *error) {
+        __strong typeof(weakSelf) strongSelf = weakSelf;
+        if (!strongSelf || navigation != strongSelf.previewNavigation || ![result isKindOfClass:[NSDictionary class]])
+            return;
+        NSDictionary *count = (NSDictionary *)result;
+        NSString *text = count[@"words"];
+        __block NSUInteger words = [count[@"inline"] unsignedIntegerValue];
+        [text enumerateSubstringsInRange:NSMakeRange(0, text.length)
+            options:NSStringEnumerationByWords | NSStringEnumerationSubstringNotRequired
+            usingBlock:^(NSString *word, NSRange range, NSRange enclosingRange, BOOL *stop) {
+                words++;
+            }];
+        strongSelf.totalWords = words;
+        strongSelf.totalCharacters = [count[@"characters"] unsignedIntegerValue];
+        strongSelf.totalCharactersNoSpaces =
+            [count[@"charactersWithoutSpaces"] unsignedIntegerValue];
 
-    self.totalWords = count.words;
-    self.totalCharacters = count.characters;
-    self.totalCharactersNoSpaces = count.characterWithoutSpaces;
-
-    if (self.isPreviewReady)
-        self.wordCountWidget.enabled = YES;
+        if (strongSelf.isPreviewReady)
+            strongSelf.wordCountWidget.enabled = YES;
+    }];
 }
 
 - (BOOL)isCurrentBaseUrl:(NSURL *)another
