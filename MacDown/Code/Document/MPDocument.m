@@ -1514,6 +1514,13 @@ typedef NS_ENUM(NSUInteger, MPWordCountType) {
         if (backgroundCGColor)
             layer.backgroundColor = backgroundCGColor;
         self.editorContainer.layer = layer;
+
+        // 深色编辑器使用深色窗口控件，浅色或透明主题恢复系统外观。
+        NSColor *background = [self.editor.backgroundColor
+            colorUsingColorSpace:NSColorSpace.sRGBColorSpace];
+        BOOL dark = background.alphaComponent > 0 && background.brightnessComponent <= 0.5;
+        self.windowForSheet.appearance = dark
+            ? [NSAppearance appearanceNamed:NSAppearanceNameDarkAqua] : nil;
     }
     
     if ([changedKey isEqualToString:@"editorBaseFontInfo"]
@@ -1633,16 +1640,16 @@ typedef NS_ENUM(NSUInteger, MPWordCountType) {
 - (void)updatePreviewBackgroundColorCache
 {
     NSString *js = @"getComputedStyle(document.body).backgroundColor";
+    WKNavigation *navigation = self.previewNavigation;
     __weak typeof(self) weakSelf = self;
     [self.preview evaluateJavaScript:js completionHandler:^(id result, NSError *error) {
         if (![result isKindOfClass:[NSString class]])
             return;
         NSColor *color = [NSColor colorWithHTMLName:(NSString *)result];
-        if (!color)
-            return;
         __strong typeof(weakSelf) strongSelf = weakSelf;
-        if (!strongSelf)
+        if (!strongSelf || navigation != strongSelf.previewNavigation)
             return;
+        strongSelf.preview.underPageBackgroundColor = color.alphaComponent > 0 ? color : nil;
         strongSelf.cachedPreviewBackgroundColor = color;
         if (!strongSelf.editorVisible)
             [strongSelf redrawDivider];

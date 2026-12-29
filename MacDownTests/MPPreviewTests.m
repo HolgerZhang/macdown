@@ -41,7 +41,7 @@
         @"htmlCodeBlockAccessory": @(MPCodeBlockAccessoryNone),
         @"htmlMermaid": @NO, @"htmlGraphviz": @NO,
         @"editorSyncScrolling": @YES, @"htmlLineNumbers": @NO,
-        @"editorOnRight": @NO,
+        @"editorOnRight": @NO, @"editorStyleName": @"Writer",
         @"htmlDefaultDirectoryUrl": self.directory, @"htmlStyleName": @"GitHub2",
         @"previewZoomRelativeToBaseFontSize": @NO,
         @"editorBaseFontInfo": prefs.editorBaseFontInfo,
@@ -104,6 +104,35 @@
     }];
     [self waitForExpectationsWithTimeout:5 handler:nil];
     return value;
+}
+
+- (void)testDarkEditorFollowsThemeWithoutChangingPreviewStyle
+{
+    MPPreferences *prefs = MPPreferences.sharedInstance;
+    prefs.editorStyleName = @"Mou Night";
+    prefs.htmlStyleName = @"Clearness Dark";
+    [self openMarkdown:@"# Dark"];
+    NSWindow *window = self.document.windowForSheet;
+    XCTAssertEqualObjects(window.appearance.name, NSAppearanceNameDarkAqua);
+    [self waitUntil:^BOOL{
+        return [self.document valueForKey:@"cachedPreviewBackgroundColor"] != nil;
+    }];
+    NSColor *color = [self.preview.underPageBackgroundColor colorUsingColorSpace:NSColorSpace.sRGBColorSpace];
+    XCTAssertEqualWithAccuracy(color.redComponent, 40.0 / 255, 0.015);
+    XCTAssertEqualWithAccuracy(color.greenComponent, 42.0 / 255, 0.015);
+    XCTAssertEqualWithAccuracy(color.blueComponent, 54.0 / 255, 0.015);
+    prefs.editorStyleName = @"Writer";
+    XCTAssertNil(window.appearance);
+    XCTAssertEqualObjects([self evaluate:@"getComputedStyle(document.body).backgroundColor"], @"rgb(40, 42, 54)");
+    prefs.editorStyleName = @"Solarized (Dark)";
+    XCTAssertEqualObjects(window.appearance.name, NSAppearanceNameDarkAqua);
+    prefs.editorStyleName = @"";
+    XCTAssertNil(window.appearance);
+    prefs.htmlStyleName = @"GitHub2";
+    [self waitUntil:^BOOL{
+        NSColor *current = [self.preview.underPageBackgroundColor colorUsingColorSpace:NSColorSpace.sRGBColorSpace];
+        return current.redComponent > .95;
+    }];
 }
 
 - (void)testReopeningWithEditorOnRightKeepsDivider

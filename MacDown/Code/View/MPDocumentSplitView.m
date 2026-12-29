@@ -13,8 +13,8 @@
 
 - (BOOL)isEqualToColor:(NSColor *)color
 {
-    NSColor *rgb1 = [self colorUsingColorSpaceName:NSCalibratedRGBColorSpace];
-    NSColor *rgb2 = [color colorUsingColorSpaceName:NSCalibratedRGBColorSpace];
+    NSColor *rgb1 = [self colorUsingColorSpace:NSColorSpace.sRGBColorSpace];
+    NSColor *rgb2 = [color colorUsingColorSpace:NSColorSpace.sRGBColorSpace];
     return rgb1 && rgb2 && [rgb1 isEqual:rgb2];
 }
 
