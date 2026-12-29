@@ -90,75 +90,42 @@ static CGFloat itemWidth = 37;
         ]
     ];
     
-    self->toolbarItemIdentifiers = [self toolbarItemIdentifiersFromItemsArray:self->toolbarItems];
-}
-
-/**
- * Returns an array with all item identifiers for the toolbar items in the passed in _toolbarItemsArray_.
- */
-- (NSArray *)toolbarItemIdentifiersFromItemsArray:(NSArray *)toolbarItemsArray {
-    NSMutableArray *orderedIdentifiers = [NSMutableArray new];
-    
-    for (NSToolbarItem *item in self->toolbarItems) {
-        [orderedIdentifiers addObject:item.itemIdentifier];
-    }
-    
-    return [orderedIdentifiers copy];
+    toolbarItemIdentifiers = [toolbarItems valueForKey:@"itemIdentifier"];
 }
 
 - (void)selectedToolbarItemGroupItem:(NSSegmentedControl *)sender
 {
     NSInteger selectedIndex = sender.selectedSegment;
-    
-    NSToolbarItemGroup *selectedGroup = self->toolbarItemIdentifierObjectDictionary[sender.identifier];
-    NSToolbarItem *selectedItem = selectedGroup.subitems[selectedIndex];
-    
-    // Invoke the toolbar item's action
-    // Must convert to IMP to let the compiler know about the method definition
+    NSToolbarItemGroup *group = toolbarItemIdentifierObjectDictionary[
+        sender.identifier];
     MPDocument *document = self.document;
-    IMP imp = [document methodForSelector:selectedItem.action];
-    void (*impFunc)(id) = (void *)imp;
-    impFunc(document);
+    if (!document || selectedIndex < 0
+        || (NSUInteger)selectedIndex >= group.subitems.count)
+        return;
+
+    NSToolbarItem *item = group.subitems[selectedIndex];
+    [NSApp sendAction:item.action to:document from:item];
 }
 
 
 #pragma mark - NSToolbarDelegate
 - (NSArray<NSString *> *)toolbarDefaultItemIdentifiers:(NSToolbar *)toolbar
 {
-    // From toolbar item dictionary(setupToolbarItems)
-    //NSArray *orderedToolbarItemIdentifiers = [self orderedToolbarDefaultItemKeysForDictionary:self->toolbarItems];
-    NSArray *orderedToolbarItemIdentifiers = [self toolbarItemIdentifiersFromItemsArray:self->toolbarItems];
-    
-    // Mixed identifiers from dictionary and space at below specified indices
-    NSMutableArray *defaultItemIdentifiers = [NSMutableArray new];
-    
-    // Add flexible space after the specified toolbar item indices
-    int flexibleSpaceAfterIndices[] = {2, 3, 5, 7, 11};
-    size_t flexibleSpaceCount = sizeof(flexibleSpaceAfterIndices) / sizeof(flexibleSpaceAfterIndices[0]);
-    int i = 0;
-    size_t k = 0;
-    
-    for (NSString *itemIdentifier in orderedToolbarItemIdentifiers)
+    NSMutableArray *identifiers = [NSMutableArray new];
+    NSArray *spaceAfter = @[@"heading-group", @"list-group", @"code",
+                            @"image", @"copy-html"];
+    for (NSString *identifier in toolbarItemIdentifiers)
     {
-        // exclude some toolbar items from the default toolbar
-        if ([itemIdentifier  isEqual: @"comment"]
-            || [itemIdentifier  isEqual: @"highlight"]
-            || [itemIdentifier  isEqual: @"strikethrough"]) {
-            // do nothing here
-        }else {
-            [defaultItemIdentifiers addObject:itemIdentifier];
-        }
-        
-        if (k < flexibleSpaceCount && i == flexibleSpaceAfterIndices[k])
-        {
-            [defaultItemIdentifiers addObject:NSToolbarFlexibleSpaceItemIdentifier];
-            k++;
-        }
-        
-        i++;
+        if ([identifier isEqualToString:@"comment"]
+            || [identifier isEqualToString:@"highlight"]
+            || [identifier isEqualToString:@"strikethrough"])
+            continue;
+
+        [identifiers addObject:identifier];
+        if ([spaceAfter containsObject:identifier])
+            [identifiers addObject:NSToolbarFlexibleSpaceItemIdentifier];
     }
-    
-    return [defaultItemIdentifiers copy];
+    return [identifiers copy];
 }
 
 - (NSArray<NSString *> *)toolbarAllowedItemIdentifiers:(NSToolbar *)toolbar
@@ -221,7 +188,10 @@ static CGFloat itemWidth = 37;
         segmentIndex++;
     }
     
-    itemGroup.maxSize = NSMakeSize(itemGroupWidth, 25);
+    segmentedControl.translatesAutoresizingMaskIntoConstraints = NO;
+    [segmentedControl.widthAnchor
+        constraintEqualToConstant:itemGroupWidth].active = YES;
+    [segmentedControl.heightAnchor constraintEqualToConstant:25].active = YES;
     itemGroup.view = segmentedControl;
     
     [self->toolbarItemIdentifierObjectDictionary setObject:itemGroup forKey:itemIdentifier];
