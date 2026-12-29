@@ -646,6 +646,18 @@
     XCTAssertTrue([self.document.html containsString:@"Nested text"]);
 }
 
+- (void)testProgrammaticInputRefreshesPreviewAndInvalidUTF8KeepsText
+{
+    [self openMarkdown:@"loading"];
+    self.document.markdown = @"# From pipe";
+    [self waitForContent:@"From pipe"];
+    NSError *error = nil;
+    XCTAssertFalse([self.document readFromData:[NSData dataWithBytes:"\xff" length:1]
+                                       ofType:self.document.fileType error:&error]);
+    XCTAssertEqual(error.code, NSFileReadInapplicableStringEncodingError);
+    XCTAssertEqualObjects(self.document.markdown, @"# From pipe");
+}
+
 - (void)testTaskCheckboxesAndOrdinaryBrackets
 {
     [self openMarkdown:@"- [x] Done\n- [ ] Pending\n- [X] Done Again\n- [x]literal\n- Plain\n"

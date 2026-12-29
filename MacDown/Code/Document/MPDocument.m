@@ -214,12 +214,13 @@ typedef NS_ENUM(NSUInteger, MPWordCountType) {
 
 - (NSString *)markdown
 {
-    return self.editor.string;
+    return self.loadedString ?: self.editor.string;
 }
 
 - (void)setMarkdown:(NSString *)markdown
 {
-    self.editor.string = markdown;
+    self.loadedString = markdown ?: @"";
+    [self reloadFromLoadedString];
 }
 
 - (NSString *)html
@@ -511,7 +512,7 @@ typedef NS_ENUM(NSUInteger, MPWordCountType) {
 
 - (NSData *)dataOfType:(NSString *)typeName error:(NSError **)outError
 {
-    return [self.editor.string dataUsingEncoding:NSUTF8StringEncoding];
+    return [self.markdown dataUsingEncoding:NSUTF8StringEncoding];
 }
 
 - (BOOL)readFromURL:(NSURL *)url ofType:(NSString *)typeName error:(NSError **)outError
@@ -529,10 +530,15 @@ typedef NS_ENUM(NSUInteger, MPWordCountType) {
     NSString *content = [[NSString alloc] initWithData:data
                                               encoding:NSUTF8StringEncoding];
     if (!content)
+    {
+        if (outError)
+            *outError = [NSError errorWithDomain:NSCocoaErrorDomain
+                                            code:NSFileReadInapplicableStringEncodingError
+                                        userInfo:nil];
         return NO;
+    }
 
-    self.loadedString = content;
-    [self reloadFromLoadedString];
+    self.markdown = content;
     return YES;
 }
 
@@ -2029,11 +2035,10 @@ current file somewhere to enable this feature.", \
     NSDocumentController *controller =
         [NSDocumentController sharedDocumentController];
 
-    NSError *error = nil;
-    id doc = [controller createNewEmptyDocumentForURL:url
-                                              display:YES error:&error];
-    if (!doc)
-    {
+    [controller createNewEmptyDocumentForURL:url display:YES
+        completionHandler:^(NSDocument *doc, BOOL alreadyOpen, NSError *error) {
+        if (doc)
+            return;
         NSAlert *alert = [[NSAlert alloc] init];
         NSString *template = NSLocalizedString(
             @"Can’t create file:\n%@",
@@ -2045,8 +2050,8 @@ current file somewhere to enable this feature.", \
             @"preview navigation error information");
         alert.informativeText =
             [NSString stringWithFormat:template, error.localizedDescription];
-        [alert runModal];
-    }
+        [alert beginSheetModalForWindow:self.windowForSheet completionHandler:nil];
+    }];
 }
 
 @end

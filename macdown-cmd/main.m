@@ -6,116 +6,87 @@
 //  Copyright (c) 2014 Tzu-ping Chung . All rights reserved.
 //
 
-#import <sys/time.h>
+#import <unistd.h>
 #import <AppKit/AppKit.h>
-#import <GBCli/GBCli.h>
-#import "NSUserDefaults+Suite.h"
 #import "MPGlobals.h"
 #import "MPArgumentProcessor.h"
 
 
-const NSUInteger kMPPathEncoding = NSUTF8StringEncoding;
-
-
-NSRunningApplication *MPRunningMacDownInstance()
-{
-    NSArray *runningInstances = [NSRunningApplication
-        runningApplicationsWithBundleIdentifier:kMPApplicationSuiteName];
-    return runningInstances.firstObject;
-}
-
-void MPCollectPipedContentURLForMacDown(NSURL *url) {
-    NSUserDefaults *defaults =
-        [[NSUserDefaults alloc] initWithSuiteNamed:kMPApplicationSuiteName];
-    
-    [defaults setObject:url.path forKey:kMPPipedContentFileToOpen inSuiteNamed:kMPApplicationSuiteName];
-    [defaults synchronize];
-}
-
-void MPCollectForMacDown(NSOrderedSet<NSURL *> *urls)
-{
-    NSUserDefaults *defaults =
-        [[NSUserDefaults alloc] initWithSuiteNamed:kMPApplicationSuiteName];
-    NSMutableArray<NSString *> *urlStrings =
-        [[NSMutableArray alloc] initWithCapacity:urls.count];
-    for (NSURL *url in urls)
-        [urlStrings addObject:url.path];
-    [defaults setObject:urlStrings forKey:kMPFilesToOpenKey
-           inSuiteNamed:kMPApplicationSuiteName];
-    [defaults synchronize];
-}
-
-/**
- * Data piped to macdown through stdin.
- * 
- * @return Piped data if any, otherwise nil.
- */
-NSData* MPPipedData() {
-    NSFileHandle *stdInFileHandle = [NSFileHandle fileHandleWithStandardInput];
-    // Check if stdin file handle have anything to read
-    // Modified solution from http://stackoverflow.com/questions/7505777/how-do-i-check-for-nsfilehandle-has-data-available
-    int fd = [stdInFileHandle fileDescriptor];
-    fd_set fdset;
-    struct timeval tmout = { 0, 0 };
-    FD_ZERO(&fdset);
-    FD_SET(fd, &fdset);
-    if (select(fd + 1, &fdset, NULL, NULL, &tmout) <= 0) { // Doesn't hold any data
-        return nil;
-    }
-    else if (FD_ISSET(fd, &fdset)) { // Holds data
-        NSData *stdInData = [NSData dataWithData:[stdInFileHandle readDataToEndOfFile]];
-        return stdInData;
-    }
-    else {
-        return nil;
-    }
-}
-
-
-int main(int argc, const char * argv[])
+int main(int argc, const char *argv[])
 {
     @autoreleasepool
     {
-        MPArgumentProcessor *argproc = [[MPArgumentProcessor alloc] init];
+        MPArgumentProcessor *args = [[MPArgumentProcessor alloc] init];
+        if (args.printsHelp)
+            [args printHelp:YES];
+        else if (args.printsVersion)
+            [args printVersion:YES];
 
-        if (argproc.printsHelp)
-            [argproc printHelp:YES];
-        else if (argproc.printsVersion)
-            [argproc printVersion:YES];
-        
-        NSData *dataFromPipe = MPPipedData();
-        
-        if (dataFromPipe) {
-            // Store piped content in a temporary file which will be read by MacDown on launch
-            NSString *fileName = [NSString stringWithFormat:@"%@_%@", [[NSProcessInfo processInfo] globallyUniqueString], @"pipedText.txt"];
-            NSURL *fileURL = [NSURL fileURLWithPath:[NSTemporaryDirectory() stringByAppendingPathComponent:fileName]];
-            
-            NSError *writeError;
-            [dataFromPipe writeToFile:fileURL.path options:0 error:&writeError];
-            
-            if (writeError == nil) {
-                MPCollectPipedContentURLForMacDown(fileURL);
+        NSWorkspace *workspace = NSWorkspace.sharedWorkspace;
+        NSURL *app = [workspace URLForApplicationWithBundleIdentifier:kMPApplicationBundleIdentifier];
+        if (!app)
+        {
+            fprintf(stderr, "macdown: MacDown.app not found.\n");
+            return EXIT_FAILURE;
+        }
+
+        // 参数是文件名。保留 ?、#、% 等字符，统一绝对和相对写法后再去重。
+        NSURL *directory = [NSURL fileURLWithPath:NSFileManager.defaultManager.currentDirectoryPath
+                                      isDirectory:YES];
+        NSMutableOrderedSet<NSString *> *paths = [NSMutableOrderedSet orderedSet];
+        for (NSString *argument in args.arguments)
+        {
+            NSURL *url = [NSURL fileURLWithPath:argument relativeToURL:directory];
+            [paths addObject:url.URLByStandardizingPath.path];
+        }
+
+        NSURL *pipe = nil;
+        if (!isatty(STDIN_FILENO))
+        {
+            // 等到上游命令输出完毕。空输入不应额外打开空白文档。
+            NSError *error = nil;
+            NSData *data = [NSFileHandle.fileHandleWithStandardInput
+                readDataToEndOfFileAndReturnError:&error];
+            if (data.length)
+            {
+                pipe = MPPipedTextURL(NSUUID.UUID);
+                [data writeToURL:pipe options:NSDataWritingWithoutOverwriting error:&error];
+            }
+            if (error)
+            {
+                fprintf(stderr, "macdown: %s\n", error.localizedDescription.UTF8String);
+                return EXIT_FAILURE;
             }
         }
 
-        // Treat all arguments as file names to open. Convert them to absolute
-        // paths and store them (as an array) in MacDown's user defaults to
-        // be opened later.
-        NSString *pwd = [NSFileManager defaultManager].currentDirectoryPath;
-        NSURL *pwdUrl = [NSURL fileURLWithPath:pwd isDirectory:YES];
-        NSMutableOrderedSet<NSURL *> *urls = [NSMutableOrderedSet orderedSet];
-        for (NSString *arg in argproc.arguments)
-        {
-            NSString *escaped =
-                [arg stringByAddingPercentEscapesUsingEncoding:kMPPathEncoding];
-            NSURL *url = [NSURL URLWithString:escaped relativeToURL:pwdUrl];
-            [urls addObject:url];
-        }
-        MPCollectForMacDown(urls);
+        NSUserDefaults *defaults = [[NSUserDefaults alloc]
+            initWithSuiteName:kMPApplicationBundleIdentifier];
+        if (paths.count)
+            [defaults setObject:paths.array forKey:kMPFilesToOpenKey];
+        if (pipe)
+            [defaults setObject:pipe.path forKey:kMPPipedContentFileToOpen];
+        [defaults synchronize];
 
-        // Launch MacDown.
-        [[NSWorkspace sharedWorkspace] launchAppWithBundleIdentifier:kMPApplicationBundleIdentifier options:NSWorkspaceLaunchDefault additionalEventParamDescriptor:nil launchIdentifier:nil];
+        dispatch_semaphore_t launched = dispatch_semaphore_create(0);
+        __block NSError *launchError = nil;
+        [workspace openApplicationAtURL:app configuration:NSWorkspaceOpenConfiguration.configuration
+            completionHandler:^(NSRunningApplication *application, NSError *error) {
+                launchError = error;
+                dispatch_semaphore_signal(launched);
+            }];
+        dispatch_semaphore_wait(launched, DISPATCH_TIME_FOREVER);
+        if (launchError)
+        {
+            if (pipe && [[defaults stringForKey:kMPPipedContentFileToOpen] isEqual:pipe.path])
+            {
+                [defaults removeObjectForKey:kMPPipedContentFileToOpen];
+                unlink(pipe.fileSystemRepresentation);
+            }
+            if (paths.count && [[defaults arrayForKey:kMPFilesToOpenKey] isEqual:paths.array])
+                [defaults removeObjectForKey:kMPFilesToOpenKey];
+            fprintf(stderr, "macdown: %s\n", launchError.localizedDescription.UTF8String);
+            return EXIT_FAILURE;
+        }
     }
     return EXIT_SUCCESS;
 }
-

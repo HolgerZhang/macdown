@@ -7,12 +7,12 @@
 //
 
 #import "MPMainController.h"
+#import <unistd.h>
 #import <MASPreferences/MASPreferencesWindowController.h>
 #import <Sparkle/Sparkle.h>
 #import "MPGlobals.h"
 #import "MPUtilities.h"
 #import "NSDocumentController+Document.h"
-#import "NSUserDefaults+Suite.h"
 #import "MPPreferences.h"
 #import "MPGeneralPreferencesViewController.h"
 #import "MPMarkdownPreferencesViewController.h"
@@ -244,6 +244,16 @@ NS_INLINE void treat(void)
     return !self.preferences.supressesUntitledDocumentOnLaunch;
 }
 
+- (BOOL)applicationShouldHandleReopen:(NSApplication *)sender hasVisibleWindows:(BOOL)visible
+{
+    // 已经处于前台时再次执行命令不会触发 applicationDidBecomeActive:。
+    if (!self.preferences.filesToOpen.count && !self.preferences.pipedContentFileToOpen)
+        return YES;
+    [self openPendingPipedContent];
+    [self openPendingFiles];
+    return NO;
+}
+
 - (void)applicationDidBecomeActive:(NSNotification *)notification
 {
     [self openPendingPipedContent];
@@ -305,42 +315,47 @@ NS_INLINE void treat(void)
 {
     NSDocumentController *c = [NSDocumentController sharedDocumentController];
 
-    for (NSString *path in self.preferences.filesToOpen)
+    NSArray *paths = self.preferences.filesToOpen;
+    if (!paths.count)
+        return;
+    self.preferences.filesToOpen = nil;
+    void (^opened)(NSDocument *, BOOL, NSError *) = ^(NSDocument *doc, BOOL alreadyOpen, NSError *error) {
+        if (error)
+            [NSApp presentError:error];
+    };
+    for (NSString *path in paths)
     {
         NSURL *url = [NSURL fileURLWithPath:path];
         if ([url checkResourceIsReachableAndReturnError:NULL])
-        {
-            [c openDocumentWithContentsOfURL:url display:YES
-                           completionHandler:MPDocumentOpenCompletionEmpty];
-        }
+            [c openDocumentWithContentsOfURL:url display:YES completionHandler:opened];
         else
-        {
-            [c createNewEmptyDocumentForURL:url display:YES error:NULL];
-        }
+            [c createNewEmptyDocumentForURL:url display:YES completionHandler:opened];
     }
-
-    self.preferences.filesToOpen = nil;
-    [self.preferences synchronize];
 }
 
-- (void)openPendingPipedContent {
-    NSDocumentController *c = [NSDocumentController sharedDocumentController];
+- (void)openPendingPipedContent
+{
+    NSString *path = self.preferences.pipedContentFileToOpen;
+    if (!path.length)
+        return;
+    self.preferences.pipedContentFileToOpen = nil;
 
-    if (self.preferences.pipedContentFileToOpen) {
-        NSURL *pipedContentFileToOpenURL = [NSURL fileURLWithPath:self.preferences.pipedContentFileToOpen];
-        NSError *readPipedContentError;
-        NSString *pipedContentString = [NSString stringWithContentsOfURL:pipedContentFileToOpenURL encoding:NSUTF8StringEncoding error:&readPipedContentError];
-
-        NSError *openDocumentError;
-        MPDocument *document = (MPDocument *)[c openUntitledDocumentAndDisplay:YES error:&openDocumentError];
-
-        if (document && openDocumentError == nil && readPipedContentError == nil) {
-            document.markdown = pipedContentString;
-        }
-
-        self.preferences.pipedContentFileToOpen = nil;
-        [self.preferences synchronize];
+    NSURL *url = [NSURL fileURLWithPath:path];
+    NSError *error = nil;
+    NSString *text = [NSString stringWithContentsOfURL:url encoding:NSUTF8StringEncoding error:&error];
+    if (text)
+    {
+        MPDocument *doc = [NSDocumentController.sharedDocumentController
+            openUntitledDocumentAndDisplay:YES error:&error];
+        doc.markdown = text;
     }
+    if (error)
+        [NSApp presentError:error];
+
+    // 仅清理本命令生成的临时文件。旧版偏好设置中的其他路径不参与清理。
+    NSUUID *identifier = [[NSUUID alloc] initWithUUIDString:url.lastPathComponent.stringByDeletingPathExtension];
+    if (identifier && [MPPipedTextURL(identifier).path isEqualToString:path])
+        unlink(url.fileSystemRepresentation);
 }
 
 

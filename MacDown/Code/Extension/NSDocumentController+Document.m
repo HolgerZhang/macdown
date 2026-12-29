@@ -36,21 +36,18 @@
         });
 }
 
-- (__kindof NSDocument *)createNewEmptyDocumentForURL:(NSURL *)url
-        display:(BOOL)display error:(NSError * __autoreleasing *)error
+- (void)createNewEmptyDocumentForURL:(NSURL *)url display:(BOOL)display
+    completionHandler:(void (^)(NSDocument *document, BOOL alreadyOpen, NSError *error))handler
 {
-    if (![[NSData data] writeToURL:url options:NSDataWritingWithoutOverwriting error:error])
-        return nil;
+    NSError *error = nil;
+    if (![[NSData data] writeToURL:url options:NSDataWritingWithoutOverwriting error:&error])
+    {
+        handler(nil, NO, error);
+        return;
+    }
 
-    NSDocument *doc = [self openUntitledDocumentAndDisplay:display
-                                                     error:error];
-    if (!doc)
-        return doc;
-
-    doc.draft = YES;
-    doc.fileURL = url;
-    [self mp_noteNewRecentDocumentURL:url];
-    return doc;
+    // 文件已经落盘，由 AppKit 读取并登记，保留文件协调和正常的关闭行为。
+    [self openDocumentWithContentsOfURL:url display:display completionHandler:handler];
 }
 
 @end

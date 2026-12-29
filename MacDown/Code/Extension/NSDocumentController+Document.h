@@ -10,8 +10,8 @@
 
 @interface NSDocumentController (Document)
 
-- (__kindof NSDocument *)createNewEmptyDocumentForURL:(NSURL *)url
-        display:(BOOL)display error:(NSError * __autoreleasing *)error;
+- (void)createNewEmptyDocumentForURL:(NSURL *)url display:(BOOL)display
+    completionHandler:(void (^)(NSDocument *document, BOOL alreadyOpen, NSError *error))handler;
 
 + (BOOL)mp_shouldNoteRecentDocumentURL:(NSURL *)url;
 - (void)mp_noteNewRecentDocumentURL:(NSURL *)url;
