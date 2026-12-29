@@ -172,8 +172,8 @@ typedef NS_ENUM(NSUInteger, MPWordCountType) {
 @property (strong) MPRenderer *renderer;
 @property CGFloat previousSplitRatio;
 @property BOOL manualRender;
-@property BOOL copying;
-@property BOOL printing;
+@property (strong) NSMutableArray<dispatch_block_t> *pendingHTML;
+@property (strong) NSMutableArray<dispatch_block_t> *pendingPrint;
 @property BOOL shouldHandleBoundsChange;
 @property BOOL isPreviewReady;
 @property (strong) NSURL *currentBaseUrl;
@@ -443,6 +443,9 @@ typedef NS_ENUM(NSUInteger, MPWordCountType) {
         self.highlighter.targetTextView = nil;
         self.highlighter = nil;
         self.renderer = nil;
+        self.pendingHTML = nil;
+        self.isPreviewReady = NO;
+        [self finishPendingPrint];
         self.preview.navigationDelegate = nil;
         [self.preview stopLoading];
         self.previewNavigation = nil;
@@ -560,75 +563,103 @@ typedef NS_ENUM(NSUInteger, MPWordCountType) {
         }
     }
     
-    // Get supported extensions from plist
-    static NSMutableArray *supportedExtensions = nil;
-    static dispatch_once_t onceToken;
-    dispatch_once(&onceToken, ^{
-        supportedExtensions = [NSMutableArray array];
-        NSDictionary *infoDict = [NSBundle mainBundle].infoDictionary;
-        for (NSDictionary *docType in infoDict[@"CFBundleDocumentTypes"])
+    NSMutableOrderedSet *types = [NSMutableOrderedSet orderedSet];
+    for (NSDictionary *docType in NSBundle.mainBundle.infoDictionary[@"CFBundleDocumentTypes"])
+    {
+        for (NSString *extension in docType[@"CFBundleTypeExtensions"])
         {
-            NSArray *exts = docType[@"CFBundleTypeExtensions"];
-            if (exts.count)
-            {
-                [supportedExtensions addObjectsFromArray:exts];
-            }
+            UTType *type = [UTType typeWithFilenameExtension:extension];
+            if (type)
+                [types addObject:type];
         }
-    });
-    
-    savePanel.allowedFileTypes = supportedExtensions;
+    }
+    savePanel.allowedContentTypes = types.array;
     savePanel.allowsOtherFileTypes = YES; // Allow all extensions.
     
     return [super prepareSavePanel:savePanel];
 }
 
-- (NSPrintInfo *)printInfo
+// 手动预览、隐藏预览或刚完成编辑时，先等待编辑器当前内容的解析结果。
+- (void)withCurrentHTML:(dispatch_block_t)action
 {
-    NSPrintInfo *info = [super printInfo];
-    if (!info)
-        info = [[NSPrintInfo sharedPrintInfo] copy];
-    info.horizontalPagination = NSAutoPagination;
-    info.verticalPagination = NSAutoPagination;
-    info.verticallyCentered = NO;
-    info.topMargin = 50.0;
-    info.leftMargin = 0.0;
-    info.rightMargin = 0.0;
-    info.bottomMargin = 50.0;
-    return info;
+    if (self.renderer.hasCurrentHTML)
+    {
+        action();
+        return;
+    }
+    if (!self.pendingHTML)
+        self.pendingHTML = [NSMutableArray array];
+    [self.pendingHTML addObject:action];
+    [self.renderer parseAndRenderNow];
+}
+
+- (void)finishPendingPrint
+{
+    NSArray *actions = self.pendingPrint;
+    self.pendingPrint = nil;
+    for (dispatch_block_t action in actions)
+        action();
+}
+
+- (void)printDocumentWithSettings:(NSDictionary *)settings
+                   showPrintPanel:(BOOL)showPrintPanel delegate:(id)delegate
+                 didPrintSelector:(SEL)selector contextInfo:(void *)context
+{
+    dispatch_block_t print = ^{
+        if (self.isPreviewReady)
+        {
+            [super printDocumentWithSettings:settings showPrintPanel:showPrintPanel
+                delegate:delegate didPrintSelector:selector contextInfo:context];
+            return;
+        }
+        // 在 AppKit 接管打印前关闭文档或加载失败，也要完成调用方的请求。
+        if (!selector || ![delegate respondsToSelector:selector])
+            return;
+        NSMethodSignature *signature = [delegate methodSignatureForSelector:selector];
+        NSInvocation *completion = [NSInvocation invocationWithMethodSignature:signature];
+        completion.selector = selector;
+        NSDocument *document = self;
+        BOOL printed = NO;
+        void *info = context;
+        [completion setArgument:&document atIndex:2];
+        [completion setArgument:&printed atIndex:3];
+        [completion setArgument:&info atIndex:4];
+        [completion invokeWithTarget:delegate];
+    };
+    if (!self.preview || (self.isPreviewReady && self.renderer.hasCurrentHTML))
+    {
+        print();
+        return;
+    }
+
+    if (!self.pendingPrint)
+        self.pendingPrint = [NSMutableArray array];
+    [self.pendingPrint addObject:print];
+    if (!self.renderer.hasCurrentHTML || !self.previewNavigation)
+        [self.renderer parseAndRenderNow];
 }
 
 - (NSPrintOperation *)printOperationWithSettings:(NSDictionary *)printSettings
                                            error:(NSError *__autoreleasing *)e
 {
-    NSPrintInfo *info = [self.printInfo copy];
+    if (!self.isPreviewReady)
+    {
+        if (e)
+            *e = [NSError errorWithDomain:NSCocoaErrorDomain code:NSUserCancelledError
+                                userInfo:nil];
+        return nil;
+    }
+
+    NSPrintInfo *info = [(self.printInfo ?: NSPrintInfo.sharedPrintInfo) copy];
+    info.horizontallyCentered = NO;
+    info.verticallyCentered = NO;
     [info.dictionary addEntriesFromDictionary:printSettings];
 
     // WebKit 的打印视图初始尺寸为零，需要先设置纸张尺寸。
     NSPrintOperation *op = [self.preview printOperationWithPrintInfo:info];
-    op.view.frame = NSMakeRect(0, 0,
-                                info.paperSize.width, info.paperSize.height);
+    op.view.frame = NSMakeRect(0, 0, info.paperSize.width, info.paperSize.height);
+    op.canSpawnSeparateThread = YES;
     return op;
-}
-
-- (void)printDocumentWithSettings:(NSDictionary *)printSettings
-                   showPrintPanel:(BOOL)showPrintPanel delegate:(id)delegate
-                 didPrintSelector:(SEL)selector contextInfo:(void *)contextInfo
-{
-    self.printing = YES;
-    NSInvocation *invocation = nil;
-    if (delegate && selector)
-    {
-        NSMethodSignature *signature =
-            [NSMethodSignature methodSignatureForSelector:selector];
-        invocation = [NSInvocation invocationWithMethodSignature:signature];
-        invocation.target = delegate;
-        if (contextInfo)
-            [invocation setArgument:&contextInfo atIndex:2];
-    }
-    [super printDocumentWithSettings:printSettings
-                      showPrintPanel:showPrintPanel delegate:self
-                    didPrintSelector:@selector(document:didPrint:context:)
-                         contextInfo:(void *)invocation];
 }
 
 - (BOOL)validateUserInterfaceItem:(id<NSValidatedUserInterfaceItem>)item
@@ -850,12 +881,36 @@ typedef NS_ENUM(NSUInteger, MPWordCountType) {
             [document previewDidFinishLoadingContent];
             if (document.preferences.editorShowWordCount)
                 [document updateWordCount];
+            if (document.pendingPrint.count && document.renderer.hasCurrentHTML)
+                [document finishPendingPrint];
         }];
+}
+
+- (void)webView:(WKWebView *)webView didFailNavigation:(WKNavigation *)navigation
+       withError:(NSError *)error
+{
+    if (navigation != self.previewNavigation)
+        return;
+    self.previewNavigation = nil;
+    self.isPreviewReady = NO;
+    [self finishPendingPrint];
+}
+
+- (void)webView:(WKWebView *)webView didFailProvisionalNavigation:(WKNavigation *)navigation
+       withError:(NSError *)error
+{
+    [self webView:webView didFailNavigation:navigation withError:error];
 }
 
 - (void)webViewWebContentProcessDidTerminate:(WKWebView *)webView
 {
-    [self.renderer render];
+    if (self.isPreviewReady)
+        [self.renderer render];
+    else
+    {
+        self.previewNavigation = nil;
+        [self finishPendingPrint];
+    }
 }
 
 - (void)webView:(WKWebView *)webView
@@ -990,24 +1045,19 @@ typedef NS_ENUM(NSUInteger, MPWordCountType) {
 
 - (void)renderer:(MPRenderer *)renderer didProduceHTMLOutput:(NSString *)html
 {
-    if (self.printing)
-        return;
-
-    // Delayed copying for -copyHtml.
-    if (self.copying)
-    {
-        self.copying = NO;
-        NSPasteboard *pasteboard = [NSPasteboard generalPasteboard];
-        [pasteboard clearContents];
-        [pasteboard writeObjects:@[self.renderer.currentHtml]];
-    }
-
     // 用目录作为基准地址，在只读目录和未保存的文档中也能解析相对路径。
     self.currentBaseUrl = self.fileURL.URLByDeletingLastPathComponent
         ?: self.preferences.htmlDefaultDirectoryUrl;
     self.isPreviewReady = NO;
     [self updatePreviewScripts:renderer.previewScriptURLs];
     self.previewNavigation = [self.preview loadHTMLString:html baseURL:self.currentBaseUrl];
+    if (self.pendingHTML.count && renderer.hasCurrentHTML)
+    {
+        NSArray *actions = self.pendingHTML;
+        self.pendingHTML = nil;
+        for (dispatch_block_t action in actions)
+            action();
+    }
 }
 
 
@@ -1015,7 +1065,7 @@ typedef NS_ENUM(NSUInteger, MPWordCountType) {
 
 - (void)editorTextDidChange:(NSNotification *)notification
 {
-    if (self.needsHtml)
+    if (self.needsHtml || self.pendingHTML.count || self.pendingPrint.count)
         [self.renderer parseAndRenderNow];
 }
 
@@ -1129,24 +1179,17 @@ typedef NS_ENUM(NSUInteger, MPWordCountType) {
     [self.preview evaluateJavaScript:@"window.getSelection().removeAllRanges();"
                     completionHandler:nil];
 
-    // If the preview is hidden, the HTML are not updating on text change.
-    // Perform one extra rendering so that the HTML is up to date, and do the
-    // copy in the rendering callback.
-    if (!self.needsHtml)
-    {
-        self.copying = YES;
-        [self.renderer parseAndRenderNow];
-        return;
-    }
-    NSPasteboard *pasteboard = [NSPasteboard generalPasteboard];
-    [pasteboard clearContents];
-    [pasteboard writeObjects:@[self.renderer.currentHtml]];
+    [self withCurrentHTML:^{
+        NSPasteboard *pasteboard = NSPasteboard.generalPasteboard;
+        [pasteboard clearContents];
+        [pasteboard writeObjects:@[self.renderer.currentHtml]];
+    }];
 }
 
 - (IBAction)exportHtml:(id)sender
 {
     NSSavePanel *panel = [NSSavePanel savePanel];
-    panel.allowedFileTypes = @[@"html"];
+    panel.allowedContentTypes = @[UTTypeHTML];
     if (self.presumedFileName)
         panel.nameFieldStringValue = self.presumedFileName;
 
@@ -1158,31 +1201,32 @@ typedef NS_ENUM(NSUInteger, MPWordCountType) {
 
     NSWindow *w = self.windowForSheet;
     [panel beginSheetModalForWindow:w completionHandler:^(NSInteger result) {
-        if (result != NSFileHandlingPanelOKButton)
+        if (result != NSModalResponseOK)
             return;
         BOOL styles = controller.stylesIncluded;
         BOOL highlighting = controller.highlightingIncluded;
-        NSString *html = [self.renderer HTMLForExportWithStyles:styles
-                                                   highlighting:highlighting];
-        [html writeToURL:panel.URL atomically:NO encoding:NSUTF8StringEncoding
-                   error:NULL];
+        NSURL *url = panel.URL;
+        [self withCurrentHTML:^{
+            NSString *html = [self.renderer HTMLForExportWithStyles:styles
+                                                      highlighting:highlighting];
+            NSError *error = nil;
+            if (![html writeToURL:url atomically:YES encoding:NSUTF8StringEncoding error:&error])
+                [self presentError:error];
+        }];
     }];
 }
 
 - (IBAction)exportPdf:(id)sender
 {
     NSSavePanel *panel = [NSSavePanel savePanel];
-    panel.allowedFileTypes = @[@"pdf"];
+    panel.allowedContentTypes = @[UTTypePDF];
     if (self.presumedFileName)
         panel.nameFieldStringValue = self.presumedFileName;
     
-    NSWindow *w = nil;
-    NSArray *windowControllers = self.windowControllers;
-    if (windowControllers.count > 0)
-        w = [windowControllers[0] window];
+    NSWindow *w = self.windowForSheet;
 
     [panel beginSheetModalForWindow:w completionHandler:^(NSInteger result) {
-        if (result != NSFileHandlingPanelOKButton)
+        if (result != NSModalResponseOK)
             return;
 
         NSDictionary *settings = @{
@@ -1348,7 +1392,7 @@ typedef NS_ENUM(NSUInteger, MPWordCountType) {
     if (location == newlineBefore + 1 && location == newlineAfter)
         [self.editor insertNewline:self];
     else
-        [self.editor insertText:@"\n\n"];
+        [self.editor insertText:@"\n\n" replacementRange:range];
 }
 
 - (IBAction)setEditorOneQuarter:(id)sender
@@ -1997,23 +2041,6 @@ current file somewhere to enable this feature.", \
         alert.informativeText =
             [NSString stringWithFormat:template, error.localizedDescription];
         [alert runModal];
-    }
-}
-
-
-- (void)document:(NSDocument *)doc didPrint:(BOOL)ok context:(void *)context
-{
-    if ([doc respondsToSelector:@selector(setPrinting:)])
-        ((MPDocument *)doc).printing = NO;
-    if (context)
-    {
-        NSInvocation *invocation = (__bridge NSInvocation *)context;
-        if ([invocation isKindOfClass:[NSInvocation class]])
-        {
-            [invocation setArgument:&doc atIndex:0];
-            [invocation setArgument:&ok atIndex:1];
-            [invocation invoke];
-        }
     }
 }
 

@@ -66,6 +66,11 @@ NSString * const kMPMathJaxConfigType = @"text/x-mathjax-config";
                                    reason:reason userInfo:nil];
 }
 
+- (NSString *)fileContent
+{
+    return MPReadFileOfPath(self.url.path);
+}
+
 - (NSString *)htmlForOption:(MPAssetOption)option
 {
     NSMutableDictionary *context =
@@ -78,7 +83,7 @@ NSString * const kMPMathJaxConfigType = @"text/x-mathjax-config";
         case MPAssetEmbedded:
             if (self.url.isFileURL)
             {
-                NSString *content = MPReadFileOfPath(self.url.path);
+                NSString *content = self.fileContent;
                 if ([content hasSuffix:@"\n"])
                     content = [content substringToIndex:content.length - 1];
                 context[@"content"] = content;
@@ -104,6 +109,23 @@ NSString * const kMPMathJaxConfigType = @"text/x-mathjax-config";
 
 
 @implementation MPStyleSheet
+
+- (NSString *)fileContent
+{
+    NSString *css = [super fileContent];
+    // 已安装的内置样式保存在 Application Support。仅在全文与旧版一致时
+    // 采用随包的打印修复，不写入用户的样式文件。
+    if ([css containsString:@" 2cm; "])
+    {
+        NSString *path = [NSBundle.mainBundle pathForResource:self.url.lastPathComponent
+            ofType:nil inDirectory:@"Styles"];
+        NSString *updated = [css stringByReplacingOccurrencesOfString:@" 2cm; "
+                                                          withString:@" 0;"];
+        if (path && [updated isEqualToString:MPReadFileOfPath(path)])
+            return updated;
+    }
+    return css;
+}
 
 - (NSString *)defaultTypeName
 {

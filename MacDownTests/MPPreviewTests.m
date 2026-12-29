@@ -1,11 +1,15 @@
 #import <XCTest/XCTest.h>
 #import <WebKit/WebKit.h>
+#import <PDFKit/PDFKit.h>
 #import "MPDocument.h"
+#import "MPDocumentSplitView.h"
 #import "MPPreferences.h"
 #import "MPRenderer.h"
 #import "MPUtilities.h"
 
-@interface MPDocument (MPLinkTests)
+@interface MPDocument (MPPreviewTesting)
+- (IBAction)togglePreviewPane:(id)sender;
+- (void)withCurrentHTML:(dispatch_block_t)action;
 - (BOOL)canOpenPreviewURL:(NSURL *)url;
 - (BOOL)canCreatePreviewFileAtURL:(NSURL *)url;
 @end
@@ -33,7 +37,7 @@
         @"htmlCodeBlockAccessory": @(MPCodeBlockAccessoryNone),
         @"htmlMermaid": @NO, @"htmlGraphviz": @NO,
         @"editorSyncScrolling": @YES, @"htmlLineNumbers": @NO,
-        @"htmlDefaultDirectoryUrl": self.directory,
+        @"htmlDefaultDirectoryUrl": self.directory, @"htmlStyleName": @"GitHub2",
         @"previewZoomRelativeToBaseFontSize": @NO,
         @"editorBaseFontInfo": prefs.editorBaseFontInfo,
     };
@@ -70,6 +74,10 @@
                                        ofType:self.document.fileType error:NULL]);
     [self.document makeWindowControllers];
     XCTAssertNotNil(self.document.windowControllers.firstObject.window);
+    // 每个用例从相同布局开始，不读写用户保存的分栏比例。
+    MPDocumentSplitView *split = [self.document valueForKey:@"splitView"];
+    split.autosaveName = nil;
+    [split setDividerLocation:0.5];
     self.continueAfterFailure = NO;
     XCTAssertTrue([self.preview isKindOfClass:WKWebView.class]);
     [self waitUntil:^BOOL{
@@ -271,6 +279,144 @@
     XCTAssertEqualObjects([self evaluate:@"document.querySelector('h2').textContent"], @"Target");
 }
 
+- (void)document:(NSDocument *)doc didPrint:(BOOL)success contextInfo:(void *)context
+{
+    XCTAssertEqual(doc, self.document);
+    XCTAssertTrue(success);
+    [(__bridge XCTestExpectation *)context fulfill];
+}
+
+- (void)testHiddenPreviewUsesLatestEditInHTMLAndPDF
+{
+    MPPreferences.sharedInstance.editorShowWordCount = NO;
+    [self openMarkdown:@"BeforeEdits"];
+    [self.document togglePreviewPane:nil];
+    XCTAssertFalse(self.document.previewVisible);
+    @try
+    {
+        [self edit:@"FirstChange"];
+        XCTestExpectation *html = [self expectationWithDescription:@"更新 HTML"];
+        [self.document withCurrentHTML:^{
+            XCTAssertTrue([self.document.html containsString:@"LatestChange"]);
+            [html fulfill];
+        }];
+        [self edit:@"LatestChange"];
+        NSURL *url = [self.directory URLByAppendingPathComponent:@"自动刷新.pdf"];
+        XCTestExpectation *printed = [self expectationWithDescription:@"隐藏预览时也能导出 PDF"];
+        [self.document printDocumentWithSettings:@{
+            NSPrintJobDisposition: NSPrintSaveJob, NSPrintJobSavingURL: url
+        } showPrintPanel:NO delegate:self didPrintSelector:@selector(document:didPrint:contextInfo:)
+                           contextInfo:(__bridge void *)printed];
+        [self waitForExpectationsWithTimeout:10 handler:nil];
+        PDFDocument *pdf = [[PDFDocument alloc] initWithURL:url];
+        XCTAssertTrue([pdf.string containsString:@"LatestChange"], @"%@", pdf.string);
+        XCTAssertFalse(self.document.previewVisible);
+    }
+    @finally
+    {
+        [self.document togglePreviewPane:nil];
+    }
+}
+
+- (void)document:(NSDocument *)doc didCancelPrint:(BOOL)success contextInfo:(void *)context
+{
+    XCTAssertFalse(success);
+    [(__bridge XCTestExpectation *)context fulfill];
+}
+
+- (void)testClosingDocumentCancelsPendingPrint
+{
+    [self openMarkdown:@"BeforeClose"];
+    [self edit:@"NewContent"];
+    NSURL *url = [self.directory URLByAppendingPathComponent:@"print-result.pdf"];
+    XCTestExpectation *cancelled = [self expectationWithDescription:@"关闭窗口后结束等待"];
+    [self.document printDocumentWithSettings:@{
+        NSPrintJobDisposition: NSPrintSaveJob, NSPrintJobSavingURL: url
+    } showPrintPanel:NO delegate:self didPrintSelector:@selector(document:didCancelPrint:contextInfo:)
+                       contextInfo:(__bridge void *)cancelled];
+    [self.document close];
+    self.document = nil;
+    [self waitForExpectationsWithTimeout:4 handler:nil];
+    XCTAssertFalse([url checkResourceIsReachableAndReturnError:NULL]);
+}
+
+- (void)testPrintDocumentAfterLastEditInManualMode
+{
+    [self openMarkdown:@"PreviousVersion"];
+    MPPreferences.sharedInstance.markdownManualRender = YES;
+    [self edit:@"CurrentVersion"];
+    NSURL *url = [self.directory URLByAppendingPathComponent:@"当前版本.pdf"];
+    XCTestExpectation *printed = [self expectationWithDescription:@"使用最新内容打印"];
+    [self.document printDocumentWithSettings:@{
+        NSPrintJobDisposition: NSPrintSaveJob, NSPrintJobSavingURL: url
+    } showPrintPanel:NO delegate:self didPrintSelector:@selector(document:didPrint:contextInfo:)
+                       contextInfo:(__bridge void *)printed];
+    [self waitForExpectationsWithTimeout:10 handler:nil];
+    PDFDocument *pdf = [[PDFDocument alloc] initWithURL:url];
+    XCTAssertEqual(pdf.pageCount, 1u);
+    XCTAssertTrue([pdf.string containsString:@"CurrentVersion"], @"%@", pdf.string);
+    XCTAssertFalse([pdf.string containsString:@"PreviousVersion"]);
+}
+
+- (void)printOperationDidRun:(NSPrintOperation *)operation
+                      success:(BOOL)success contextInfo:(void *)context
+{
+    XCTAssertTrue(success);
+    [(__bridge XCTestExpectation *)context fulfill];
+}
+
+- (void)testPDFUsesPageSetupAndIncludesEveryPage
+{
+    NSMutableString *markdown = [NSMutableString stringWithString:@"FirstParagraph\n\n"];
+    for (int i = 0; i < 72; ++i)
+        [markdown appendFormat:@"Row %02d of the export.\n\n", i];
+    [markdown appendString:@"LastParagraph\n"];
+    [self openMarkdown:markdown];
+    [self evaluate:@"window.scrollTo(0, document.documentElement.scrollHeight)"];
+    XCTAssertGreaterThan([[self evaluate:@"window.scrollY"] doubleValue], 0.0);
+
+    NSPrintInfo *settings = [self.document.printInfo copy];
+    settings.paperSize = NSMakeSize(612, 792);
+    settings.leftMargin = 43;
+    settings.rightMargin = 68;
+    settings.topMargin = 61;
+    settings.bottomMargin = 49;
+    self.document.printInfo = settings;
+    NSURL *url = [self.directory URLByAppendingPathComponent:@"页边距.pdf"];
+    NSError *error = nil;
+    NSPrintOperation *operation = [self.document printOperationWithSettings:@{
+        NSPrintJobDisposition: NSPrintSaveJob, NSPrintJobSavingURL: url
+    } error:&error];
+    XCTAssertNotNil(operation);
+    XCTAssertNil(error);
+    operation.showsPrintPanel = NO;
+    operation.showsProgressPanel = NO;
+    XCTAssertEqualObjects(operation.printInfo.jobDisposition, NSPrintSaveJob);
+    XCTAssertEqualObjects(operation.printInfo.dictionary[NSPrintJobSavingURL], url);
+    XCTAssertTrue(operation.canSpawnSeparateThread);
+    XCTestExpectation *finished = [self expectationWithDescription:@"生成 PDF"];
+    [operation runOperationModalForWindow:self.document.windowForSheet delegate:self
+        didRunSelector:@selector(printOperationDidRun:success:contextInfo:)
+        contextInfo:(__bridge void *)finished];
+    [self waitForExpectationsWithTimeout:10 handler:nil];
+    PDFDocument *pdf = [[PDFDocument alloc] initWithURL:url];
+    XCTAssertGreaterThan(pdf.pageCount, 1u);
+    PDFPage *first = [pdf pageAtIndex:0];
+    PDFPage *last = [pdf pageAtIndex:pdf.pageCount - 1];
+    XCTAssertTrue([first.string containsString:@"FirstParagraph"]);
+    XCTAssertTrue([last.string containsString:@"LastParagraph"]);
+    NSRect paper = [first boundsForBox:kPDFDisplayBoxMediaBox];
+    NSRect text = [first characterBoundsAtIndex:0];
+    XCTAssertEqualWithAccuracy(NSWidth(paper), 612, 1);
+    XCTAssertEqualWithAccuracy(NSHeight(paper), 792, 1);
+    XCTAssertEqualWithAccuracy(NSMinX(text), 43, 3);
+    XCTAssertEqualWithAccuracy(NSMaxY(paper) - NSMaxY(text), 61, 9);
+    XCTAssertEqualWithAccuracy(operation.printInfo.leftMargin, 43, 0.1);
+    XCTAssertEqualWithAccuracy(operation.printInfo.rightMargin, 68, 0.1);
+    XCTAssertEqualWithAccuracy(operation.printInfo.topMargin, 61, 0.1);
+    XCTAssertEqualWithAccuracy(operation.printInfo.bottomMargin, 49, 0.1);
+}
+
 - (void)testLinkTargetsAndDocumentFolder
 {
     NSURL *docFolder = [self.directory URLByAppendingPathComponent:@"notes" isDirectory:YES];
@@ -300,11 +446,16 @@
 - (void)testRelativeImageInReadOnlyDirectory
 {
     NSURL *doc = [self.directory URLByAppendingPathComponent:@"文档 名.md"];
-    NSString *markdown = @"![图片](image%20name.png)\n";
+    NSString *markdown = @"![图片](image%20name.png)\n\n![子目录](assets/small.png)\n";
     XCTAssertTrue([markdown writeToURL:doc atomically:YES encoding:NSUTF8StringEncoding error:NULL]);
     NSURL *picture = [self.directory URLByAppendingPathComponent:@"image name.png"];
     XCTAssertTrue([self.png writeToURL:picture atomically:YES]);
     NSFileManager *files = NSFileManager.defaultManager;
+    NSURL *assets = [self.directory URLByAppendingPathComponent:@"assets" isDirectory:YES];
+    XCTAssertTrue([files createDirectoryAtURL:assets withIntermediateDirectories:NO
+                                  attributes:nil error:NULL]);
+    XCTAssertTrue([self.png writeToURL:[assets URLByAppendingPathComponent:@"small.png"]
+                            atomically:YES]);
     XCTAssertTrue([files setAttributes:@{NSFilePosixPermissions:@0555}
                           ofItemAtPath:self.directory.path error:NULL]);
     @try
@@ -312,7 +463,8 @@
         self.document.fileURL = doc;
         [self openMarkdown:markdown];
         XCTAssertEqualObjects([self evaluate:@"document.images[0].naturalWidth"], @1);
-        XCTAssertEqual([files contentsOfDirectoryAtPath:self.directory.path error:NULL].count, 2u);
+        XCTAssertEqualObjects([self evaluate:@"document.images[1].naturalWidth"], @1);
+        XCTAssertEqual([files contentsOfDirectoryAtPath:self.directory.path error:NULL].count, 3u);
     }
     @finally
     {
@@ -348,25 +500,29 @@
     [self waitForContent:@"second"];
 }
 
-- (void)testImageOutsideDocumentDirectory
+- (void)testAbsoluteImageReferenceSurvivesChangeOfDocumentFolder
 {
-    self.document.fileURL = [self.directory URLByAppendingPathComponent:@"main.md"];
-    NSURL *caches = [NSFileManager.defaultManager URLsForDirectory:NSCachesDirectory
-        inDomains:NSUserDomainMask].firstObject;
-    NSURL *picture = [caches URLByAppendingPathComponent:
+    NSURL *notes = [self.directory URLByAppendingPathComponent:@"notes" isDirectory:YES];
+    XCTAssertTrue([NSFileManager.defaultManager createDirectoryAtURL:notes
+        withIntermediateDirectories:NO attributes:nil error:NULL]);
+    self.document.fileURL = [notes URLByAppendingPathComponent:@"main.md"];
+    NSURL *pictures = [self.directory URLByAppendingPathComponent:@"images" isDirectory:YES];
+    XCTAssertTrue([NSFileManager.defaultManager createDirectoryAtURL:pictures
+        withIntermediateDirectories:NO attributes:nil error:NULL]);
+    NSURL *picture = [pictures URLByAppendingPathComponent:
         [NSUUID.UUID.UUIDString stringByAppendingString:@" 中文.png"]];
     XCTAssertTrue([self.png writeToURL:picture atomically:YES]);
-    @try
-    {
-        NSString *markdown = [NSString stringWithFormat:@"![图](%@)", picture.absoluteString];
-        [self openMarkdown:markdown];
-        XCTAssertEqualObjects([self evaluate:@"document.images[0].naturalWidth"], @1);
-        XCTAssertEqualObjects(self.document.markdown, markdown);
-    }
-    @finally
-    {
-        [NSFileManager.defaultManager removeItemAtURL:picture error:NULL];
-    }
+    NSString *markdown = [NSString stringWithFormat:@"![图](%@)", picture.absoluteString];
+    [self openMarkdown:markdown];
+    // WebKit 可能拒绝访问目录外的文件。原链接与替代文字必须保留。
+    XCTAssertEqualObjects([self evaluate:@"document.images[0].src"], picture.absoluteString);
+    XCTAssertEqualObjects([self evaluate:@"document.images[0].alt"], @"图");
+    self.document.fileURL = [pictures URLByAppendingPathComponent:@"main.md"];
+    [self waitUntil:^BOOL{
+        return [[self.document valueForKey:@"isPreviewReady"] boolValue];
+    }];
+    XCTAssertEqualObjects([self evaluate:@"document.images[0].naturalWidth"], @1);
+    XCTAssertEqualObjects(self.document.markdown, markdown);
 }
 
 - (void)testMovedDocumentResolvesRelativeLinksAgain

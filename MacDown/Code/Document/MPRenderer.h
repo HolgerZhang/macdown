@@ -30,6 +30,7 @@ typedef NS_ENUM(NSUInteger, MPCodeBlockAccessoryType)
 - (void)render;
 
 - (NSString *)currentHtml;
+- (BOOL)hasCurrentHTML;
 - (NSArray<NSURL *> *)previewScriptURLs;
 - (NSString *)HTMLForExportWithStyles:(BOOL)withStyles
                          highlighting:(BOOL)withHighlighting;

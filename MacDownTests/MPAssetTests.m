@@ -103,6 +103,41 @@
                           @"JS, full link");
 }
 
+- (void)testLegacyStylePrintMarginsPreserveUserChanges
+{
+    NSFileManager *files = NSFileManager.defaultManager;
+    NSURL *dir = [files.temporaryDirectory URLByAppendingPathComponent:NSUUID.UUID.UUIDString
+                                                           isDirectory:YES];
+    XCTAssertTrue([files createDirectoryAtURL:dir withIntermediateDirectories:NO attributes:nil error:NULL]);
+    @try
+    {
+        for (NSString *name in @[@"GitHub", @"GitHub2", @"Clearness", @"Clearness Dark",
+                                 @"Solarized (Dark)", @"Solarized (Light)"])
+        {
+            NSURL *resource = [NSBundle.mainBundle URLForResource:name withExtension:@"css"
+                                                     subdirectory:@"Styles"];
+            NSString *css = [NSString stringWithContentsOfURL:resource encoding:NSUTF8StringEncoding error:NULL];
+            NSRange printRange = [css rangeOfString:@"@media print"];
+            XCTAssertNotEqual(printRange.location, NSNotFound);
+            NSString *old = [css stringByReplacingOccurrencesOfString:@" 0;" withString:@" 2cm; "
+                options:0 range:NSMakeRange(printRange.location, css.length - printRange.location)];
+            XCTAssertNotEqualObjects(css, old);
+            NSURL *url = [dir URLByAppendingPathComponent:resource.lastPathComponent];
+            XCTAssertTrue([old writeToURL:url atomically:YES encoding:NSUTF8StringEncoding error:NULL]);
+            MPStyleSheet *style = [MPStyleSheet CSSWithURL:url];
+            XCTAssertFalse([[style htmlForOption:MPAssetEmbedded] containsString:@"2cm;"]);
+            XCTAssertEqualObjects([NSString stringWithContentsOfURL:url encoding:NSUTF8StringEncoding error:NULL], old);
+            NSString *custom = [old stringByAppendingString:@"\nbody { color: blue; }"];
+            XCTAssertTrue([custom writeToURL:url atomically:YES encoding:NSUTF8StringEncoding error:NULL]);
+            XCTAssertTrue([[style htmlForOption:MPAssetEmbedded] containsString:custom]);
+        }
+    }
+    @finally
+    {
+        [files removeItemAtURL:dir error:NULL];
+    }
+}
+
 - (void)testEmbedded
 {
     NSURL *url = [self.bundle URLForResource:@"test" withExtension:@"js"];

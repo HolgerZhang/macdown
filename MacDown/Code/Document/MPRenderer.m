@@ -203,6 +203,7 @@ NS_INLINE BOOL MPAreNilableStringsEqual(NSString *s1, NSString *s2)
 @property (readonly) NSArray *mathjaxScripts;
 @property (readonly) NSArray *stylesheets;
 @property (copy) NSString *currentHtml;
+@property (copy) NSString *renderedMarkdown;
 @property (strong) NSOperationQueue *parseQueue;
 @property int extensions;
 @property BOOL smartypants;
@@ -496,11 +497,17 @@ NS_INLINE void MPFreeHTMLRenderer(hoedown_renderer *htmlRenderer)
             typeof(self) strongSelf = weakSelf;
             if (!strongSelf || revision != strongSelf.parseRevision)
                 return;
+            strongSelf.renderedMarkdown = source;
             strongSelf.currentHtml = html;
             strongSelf.currentLanguages = languages;
             [strongSelf render];
         });
     }];
+}
+
+- (BOOL)hasCurrentHTML
+{
+    return [self.renderedMarkdown isEqualToString:[self.dataSource rendererMarkdown:self]];
 }
 
 - (void)renderIfPreferencesChanged
