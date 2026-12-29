@@ -67,7 +67,7 @@
         @"editorSyncScrolling": @YES, @"htmlLineNumbers": @NO,
         @"editorOnRight": @NO, @"editorStyleName": @"Writer",
         @"editorInsertPrefixInBlock": @YES, @"editorAutoIncrementNumberedLists": @YES,
-        @"editorConvertTabs": @YES,
+        @"editorConvertTabs": @YES, @"editorSmartHome": @YES, @"editorScrollsPastEnd": @NO,
         @"htmlDefaultDirectoryUrl": self.directory, @"htmlStyleName": @"GitHub2",
         @"previewZoomRelativeToBaseFontSize": @NO,
         @"editorBaseFontInfo": prefs.editorBaseFontInfo,
@@ -926,6 +926,72 @@
     self.document.fileURL = [folder URLByAppendingPathComponent:@"新建.md"];
     [self waitForContent:@"after move"];
     XCTAssertEqualObjects([self evaluate:@"document.images[0].naturalWidth"], @1);
+}
+
+- (void)testSmartHomeAfterEmojiAndCombinedCharacters
+{
+    NSString *line = @"  最后一行";
+    NSString *markdown = [@"👨‍👩‍👧‍👦 📒 👋🏽 e\u0301\n" stringByAppendingString:line];
+    [self openMarkdown:markdown];
+    MPEditorView *editor = [self.document valueForKey:@"editor"];
+    editor.selectedRange = NSMakeRange(markdown.length, 0);
+    [editor doCommandBySelector:@selector(moveToLeftEndOfLine:)];
+    XCTAssertEqual(editor.selectedRange.location, [markdown rangeOfString:line].location + 2);
+    [editor doCommandBySelector:@selector(moveToLeftEndOfLine:)];
+    XCTAssertEqual(editor.selectedRange.location, [markdown rangeOfString:line].location);
+}
+
+- (void)testScrollPastEndDoesNotGrowEveryTimeTheEditorLaysOut
+{
+    MPPreferences.sharedInstance.editorScrollsPastEnd = YES;
+    NSMutableString *source = [NSMutableString string];
+    for (int i = 0; i < 80; i++)
+        [source appendString:@"中英文字 👨‍👩‍👧‍👦 📒 👋🏽 e\u0301\n"];
+    [source appendString:@"\n\n\n"];
+    [self openMarkdown:source];
+    MPEditorView *editor = [self.document valueForKey:@"editor"];
+    [editor didChangeText];
+    CGFloat height = NSHeight(editor.frame);
+    for (int i = 0; i < 4; i++)
+        [editor didChangeText];
+    XCTAssertEqualWithAccuracy(NSHeight(editor.frame), height, 1);
+    CGFloat blank = NSHeight(editor.frame) - NSHeight(editor.contentRect);
+    XCTAssertGreaterThan(blank, 0);
+    XCTAssertLessThan(blank, NSHeight(editor.enclosingScrollView.contentView.bounds));
+    [self edit:@"资料📒"];
+    [self waitForContent:@"资料📒"];
+    XCTAssertLessThanOrEqual(NSHeight(editor.frame), NSHeight(editor.enclosingScrollView.contentView.bounds) + 1);
+}
+
+- (void)testScrollPastEndTracksTextWrappingAndToggles
+{
+    NSMutableString *source = [NSMutableString string];
+    for (int i = 0; i < 75; i++)
+        [source appendFormat:@"第 %d 段：这是需要自动换行的测试段落。Markdown documents wrap at the edge of the editor.\n", i];
+    [self openMarkdown:source];
+    MPEditorView *editor = [self.document valueForKey:@"editor"];
+    MPPreferences *prefs = MPPreferences.sharedInstance;
+    for (int i = 0; i < 2; i++)
+    {
+        prefs.editorScrollsPastEnd = YES;
+        [self waitUntil:^BOOL{ return NSHeight(editor.frame) > NSHeight(editor.contentRect); }];
+        if (!i)
+            [self.document setEditorOneQuarter:nil];
+        else
+            [self.document setEditorThreeQuarters:nil];
+        [self.document.windowForSheet.contentView layoutSubtreeIfNeeded];
+        prefs.editorBaseFont = [NSFont monospacedSystemFontOfSize:i ? 16 : 19
+                                                           weight:NSFontWeightRegular];
+        [editor.layoutManager ensureLayoutForTextContainer:editor.textContainer];
+        CGFloat actual = NSHeight([editor.layoutManager usedRectForTextContainer:editor.textContainer])
+            + editor.textContainerInset.height * 2;
+        CGFloat visible = NSHeight(editor.enclosingScrollView.contentView.bounds);
+        XCTAssertEqualWithAccuracy(NSHeight(editor.contentRect), actual, 1);
+        XCTAssertGreaterThan(NSHeight(editor.frame), actual);
+        XCTAssertLessThan(NSHeight(editor.frame), actual + visible);
+        prefs.editorScrollsPastEnd = NO;
+        XCTAssertEqualWithAccuracy(NSHeight(editor.frame), actual, 1);
+    }
 }
 
 - (void)testScrollOffsetsRespectFrontMatterAndFencedCodeSetting

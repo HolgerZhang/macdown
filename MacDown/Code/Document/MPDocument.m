@@ -825,12 +825,12 @@ typedef NS_ENUM(NSUInteger, MPWordCountType) {
     // If the line is wrapped, the target will be higher than the current glyph.
     NSLayoutManager *manager = textView.layoutManager;
     NSTextContainer *container = textView.textContainer;
-    NSRect targetRect =
-        [manager boundingRectForGlyphRange:NSMakeRange(location, 1)
-                           inTextContainer:container];
-    NSRect currentRect =
-        [manager boundingRectForGlyphRange:NSMakeRange(cur, 1)
-                           inTextContainer:container];
+    NSRange targetGlyphs = [manager glyphRangeForCharacterRange:NSMakeRange(location, 1)
+                                           actualCharacterRange:NULL];
+    NSRange currentGlyphs = [manager glyphRangeForCharacterRange:NSMakeRange(cur, 1)
+                                            actualCharacterRange:NULL];
+    NSRect targetRect = [manager boundingRectForGlyphRange:targetGlyphs inTextContainer:container];
+    NSRect currentRect = [manager boundingRectForGlyphRange:currentGlyphs inTextContainer:container];
     if (targetRect.origin.y != currentRect.origin.y)
         return YES;
 
@@ -1512,16 +1512,7 @@ typedef NS_ENUM(NSUInteger, MPWordCountType) {
     }
 
     if (!changedKey || [changedKey isEqualToString:@"editorScrollsPastEnd"])
-    {
         self.editor.scrollsPastEnd = self.preferences.editorScrollsPastEnd;
-        NSRect contentRect = self.editor.contentRect;
-        NSSize minSize = self.editor.enclosingScrollView.contentSize;
-        if (contentRect.size.height < minSize.height)
-            contentRect.size.height = minSize.height;
-        if (contentRect.size.width < minSize.width)
-            contentRect.size.width = minSize.width;
-        self.editor.frame = contentRect;
-    }
 
     if (!changedKey)
     {
@@ -1559,6 +1550,7 @@ typedef NS_ENUM(NSUInteger, MPWordCountType) {
 
     [self.highlighter activate];
     self.editor.automaticLinkDetectionEnabled = NO;
+    [self.editor updateContentGeometry];
     [self invalidateScrollPositions];
 }
 

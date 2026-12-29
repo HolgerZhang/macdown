@@ -13,14 +13,6 @@
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 
 
-NS_INLINE BOOL MPAreRectsEqual(NSRect r1, NSRect r2)
-{
-    return (r1.origin.x == r2.origin.x && r1.origin.y == r2.origin.y
-            && r1.size.width == r2.size.width
-            && r1.size.height == r2.size.height);
-}
-
-
 @interface MPEditorView ()
 
 @property NSRect contentRect;
@@ -166,6 +158,8 @@ static NSString *MPDroppedImageReference(NSURL *url, NSURL *folder)
 - (void)setScrollsPastEnd:(BOOL)scrollsPastEnd
 {
     @synchronized(self) {
+        if (_scrollsPastEnd == scrollsPastEnd)
+            return;
         _scrollsPastEnd = scrollsPastEnd;
         if (scrollsPastEnd)
         {
@@ -175,8 +169,10 @@ static NSString *MPDroppedImageReference(NSURL *url, NSURL *folder)
         }
         else
         {
-            // Clears contentRect to fallback to self.frame.
+            NSSize size = self.frame.size;
+            size.height = MAX(NSHeight(self.contentRect), self.enclosingScrollView.contentSize.height);
             self.contentRect = NSZeroRect;
+            [super setFrameSize:size];
         }
     }
 }
@@ -184,7 +180,7 @@ static NSString *MPDroppedImageReference(NSURL *url, NSURL *folder)
 - (NSRect)contentRect
 {
     @synchronized(self) {
-        if (MPAreRectsEqual(_contentRect, NSZeroRect))
+        if (NSEqualRects(_contentRect, NSZeroRect))
             return self.frame;
         return _contentRect;
     }
@@ -199,27 +195,29 @@ static NSString *MPDroppedImageReference(NSURL *url, NSURL *folder)
 
 - (void)setFrameSize:(NSSize)newSize
 {
-    if (self.scrollsPastEnd)
+    BOOL widthChanged = newSize.width != NSWidth(self.frame);
+    if (self.scrollsPastEnd && !NSEqualRects(_contentRect, NSZeroRect))
     {
-        CGFloat ch = self.contentRect.size.height;
-        CGFloat eh = self.enclosingScrollView.contentSize.height;
-        CGFloat offset = ch < eh ? ch : eh;
+        CGFloat contentHeight = NSHeight(self.contentRect);
+        CGFloat offset = MIN(contentHeight, self.enclosingScrollView.contentSize.height);
         offset -= self.trailingHeight + 2 * self.textContainerInset.height;
-        if (offset > 0)
-            newSize.height += offset;
+        // AppKit 也会用当前 frame 再次安排布局。留白只加在正文高度上。
+        newSize.height = MAX(newSize.height, ceil(contentHeight + MAX(0, offset)));
     }
     [super setFrameSize:newSize];
+    if (widthChanged && self.scrollsPastEnd)
+        [self updateContentGeometry];
 }
 
 /** Overriden to perform extra operation on initial text setup.
  *
  * When we first launch the editor, -didChangeText will *not* be called, so we
- * override this to perform required resizing. The -updateContentRect is wrapped
+ * override this to perform required resizing. The -updateContentGeometry is wrapped
  * inside an NSOperation to be invoked later since the layout manager will not
  * be invoked when the text is first set.
  *
  * @see didChangeText
- * @see updateContentRect
+ * @see updateContentGeometry
  */
 - (void)setString:(NSString *)string
 {
@@ -239,7 +237,7 @@ static NSString *MPDroppedImageReference(NSURL *url, NSURL *folder)
  *
  * Updates content height, and invoke the resizing method to apply it.
  *
- * @see updateContentRect
+ * @see updateContentGeometry
  */
 - (void)didChangeText
 {
@@ -249,10 +247,12 @@ static NSString *MPDroppedImageReference(NSURL *url, NSURL *folder)
 }
 
 
-#pragma mark - Private
+#pragma mark - Layout
 
 - (void)updateContentGeometry
 {
+    if (!self.scrollsPastEnd)
+        return;
     static NSCharacterSet *visibleCharacterSet = nil;
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
@@ -263,6 +263,7 @@ static NSString *MPDroppedImageReference(NSURL *url, NSURL *folder)
     NSString *content = self.string;
     NSLayoutManager *manager = self.layoutManager;
     NSTextContainer *container = self.textContainer;
+    [manager ensureLayoutForTextContainer:container];
     NSRect r = [manager usedRectForTextContainer:container];
 
     NSRange lastRange = [content rangeOfCharacterFromSet:visibleCharacterSet
@@ -274,8 +275,9 @@ static NSString *MPDroppedImageReference(NSURL *url, NSURL *folder)
         NSUInteger firstJunkLocation = lastRange.location + lastRange.length;
         NSRange junkRange = NSMakeRange(firstJunkLocation,
                                         contentLength - firstJunkLocation);
-        junkRect = [manager boundingRectForGlyphRange:junkRange
-                                      inTextContainer:container];
+        NSRange glyphs = [manager glyphRangeForCharacterRange:junkRange
+                                          actualCharacterRange:NULL];
+        junkRect = [manager boundingRectForGlyphRange:glyphs inTextContainer:container];
     }
     self.trailingHeight = junkRect.size.height;
 
@@ -284,7 +286,9 @@ static NSString *MPDroppedImageReference(NSURL *url, NSURL *folder)
     r.size.height += 2 * inset.height;
     self.contentRect = r;
 
-    [self setFrameSize:self.frame.size];    // Force size update.
+    NSSize size = self.frame.size;
+    size.height = MAX(ceil(NSHeight(r)), self.enclosingScrollView.contentSize.height);
+    [self setFrameSize:size];
 }
 
 @end
