@@ -16,9 +16,7 @@ fi
 set -o errexit
 set -o nounset
 
-pushd `dirname $0` > /dev/null
-source $(pwd -P)/utils.sh
-popd > /dev/null
+source "$(dirname "$0")/utils.sh"
 
 BUILD_VERSION=$(get_build_version)
 SHORT_VERSION=$(get_short_version)

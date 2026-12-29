@@ -29,25 +29,17 @@ function get_short_version() {
     echo $SHORT_VERSION
 }
 
-# Bundle version (commits-on-master[-until-branch "." commits-on-branch])
-# Assumes that two release branches will not diverge from the same commit on master.
+# Count commits up to the branch point, then commits on this branch.
+# A single-branch or shallow checkout may have no shared history with master.
 function get_bundle_version() {
-    if [ $(git rev-parse --abbrev-ref HEAD) = "master" ]; then
-        MASTER_COMMIT_COUNT=$(git rev-list --count HEAD)
-        BRANCH_COMMIT_COUNT=0
-        BUNDLE_VERSION="$MASTER_COMMIT_COUNT"
+    local base count ahead
+    base=$(git merge-base HEAD master 2>/dev/null ||
+           git merge-base HEAD origin/master 2>/dev/null || echo HEAD)
+    count=$(git rev-list --count "$base")
+    ahead=$(git rev-list --count "$base"..HEAD)
+    if [ "$ahead" = 0 ]; then
+        echo "$count"
     else
-        if [ $(git rev-list --count master..) = 0 ]; then   # The branch is attached to master. Just count master.
-            MASTER_COMMIT_COUNT=$(git rev-list --count HEAD)
-        else
-            MASTER_COMMIT_COUNT=$(git rev-list --count $(git rev-list master.. | tail -n 1)^)
-        fi
-        BRANCH_COMMIT_COUNT=$(git rev-list --count master..)
-        if [ $BRANCH_COMMIT_COUNT = 0 ]; then
-            BUNDLE_VERSION="$MASTER_COMMIT_COUNT"
-        else
-            BUNDLE_VERSION="${MASTER_COMMIT_COUNT}.${BRANCH_COMMIT_COUNT}"
-        fi
+        echo "$count.$ahead"
     fi
-    echo $BUNDLE_VERSION
 }
