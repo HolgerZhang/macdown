@@ -15,19 +15,31 @@
 
 @implementation MPUtilityTests
 
-- (void)testGetObjectFromJavaScript
+- (void)testBundledDataMaps
 {
-    NSString *code = (
-        @"var obj = { foo: 'bar', baz: 42 };"
-        @"var arr = [0, null, {}];"
-    );
-    id obj = MPGetObjectFromJavaScript(code, @"obj");
-    id objx = @{@"foo": @"bar", @"baz": @42};
-    XCTAssertEqualObjects(obj, objx, @"JavaScript object to NSDictionary");
+    NSDictionary *images = MPGetDataMap(@"data");
+    XCTAssertGreaterThan(images.count, 0u);
+    NSDictionary *treats = MPGetDataMap(@"treats");
+    XCTAssertTrue([treats[@"name"] isKindOfClass:NSString.class]);
+    XCTAssertGreaterThan([treats[@"name"] length], 0u);
+    NSDictionary *entries = treats[@"data"];
+    XCTAssertGreaterThan(entries.count, 0u);
+    for (NSDictionary *contents in @[images ?: @{}, entries ?: @{}])
+    {
+        for (NSString *key in contents)
+        {
+            XCTAssertTrue([key isKindOfClass:NSString.class]);
+            XCTAssertTrue([contents[key] isKindOfClass:NSData.class]);
+            XCTAssertGreaterThan([contents[key] length], 0u);
+        }
+    }
+}
 
-    id arr = MPGetObjectFromJavaScript(code, @"arr");
-    id arrx = @[@0, [NSNull null], @{}];
-    XCTAssertEqualObjects(arr, arrx, @"JavaScript object to NSDictionary");
+- (void)testMissingDataMap
+{
+    XCTAssertNil(MPGetDataMap(nil));
+    XCTAssertNil(MPGetDataMap(@""));
+    XCTAssertNil(MPGetDataMap(@"missing-resource"));
 }
 
 @end

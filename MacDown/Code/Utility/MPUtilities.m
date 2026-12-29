@@ -8,7 +8,6 @@
 
 #import "MPUtilities.h"
 #import "NSString+Lookup.h"
-#import <JavaScriptCore/JavaScriptCore.h>
 
 NSString * const kMPStylesDirectoryName = @"Styles";
 NSString * const kMPStyleFileExtension = @"css";
@@ -17,11 +16,11 @@ NSString * const kMPThemeFileExtension = @"style";
 NSString * const kMPPlugInsDirectoryName = @"PlugIns";
 NSString * const kMPPlugInFileExtension = @"plugin";
 
-static NSString *MPDataRootDirectory()
+static NSString *MPDataRootDirectory(void)
 {
     static NSString *path = nil;
-    if (!path)
-    {
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
         NSArray *paths =
             NSSearchPathForDirectoriesInDomains(NSApplicationSupportDirectory,
                                                 NSUserDomainMask, YES);
@@ -30,7 +29,7 @@ static NSString *MPDataRootDirectory()
         NSDictionary *infoDictionary = [NSBundle mainBundle].infoDictionary;
         path = [NSString pathWithComponents:@[paths[0],
                                               infoDictionary[@"CFBundleName"]]];
-    }
+    });
     return path;
 }
 
@@ -157,58 +156,14 @@ NSString *MPReadFileOfPath(NSString *path)
 
 NSDictionary *MPGetDataMap(NSString *name)
 {
-    NSBundle *bundle = [NSBundle mainBundle];
-    NSString *filePath = [bundle pathForResource:name ofType:@"map"
-                                     inDirectory:@"Data"];
-    return [NSKeyedUnarchiver unarchiveObjectWithFile:filePath];
-}
-
-id MPGetObjectFromJavaScript(NSString *code, NSString *variableName)
-{
-    if (!code.length)
+    if (!name.length)
         return nil;
-
-    id object = nil;
-    JSGlobalContextRef cxt = NULL;
-    JSStringRef js = NULL;
-    JSStringRef varn = NULL;
-    JSStringRef jsonr = NULL;
-
-    do {
-        JSValueRef exc = NULL;
-
-        cxt = JSGlobalContextCreate(NULL);
-        js = JSStringCreateWithCFString((__bridge CFStringRef)code);
-        JSEvaluateScript(cxt, js, NULL, NULL, 0, &exc);
-        if (exc)
-            break;
-
-        varn = JSStringCreateWithUTF8CString([variableName UTF8String]);
-        JSObjectRef global = JSContextGetGlobalObject(cxt);
-        JSValueRef val = JSObjectGetProperty(cxt, global, varn, &exc);
-
-        // JavaScript Object -> JSON -> Foundation Object.
-        // Not the best way to do this, but enough for our purpose.
-        jsonr = JSValueCreateJSONString(cxt, val, 0, &exc);
-        if (exc)
-            break;
-        size_t sz = JSStringGetLength(jsonr) + 1;   // NULL terminated.
-        char *buffer = (char *)malloc(sz * sizeof(char));
-        JSStringGetUTF8CString(jsonr, buffer, sz);
-        NSData *data = [NSData dataWithBytesNoCopy:buffer length:sz - 1
-                                      freeWhenDone:YES];
-        object = [NSJSONSerialization JSONObjectWithData:data options:0
-                                                   error:NULL];
-    } while (0);
-
-    if (jsonr)
-        JSStringRelease(jsonr);
-    if (varn)
-        JSStringRelease(varn);
-    if (cxt)
-        JSGlobalContextRelease(cxt);
-    if (js)
-        JSStringRelease(js);
-    return object;
+    NSURL *url = [NSBundle.mainBundle URLForResource:name withExtension:@"map"
+                                       subdirectory:@"Data"];
+    NSData *data = url ? [NSData dataWithContentsOfURL:url] : nil;
+    if (!data.length)
+        return nil;
+    NSSet *types = [NSSet setWithObjects:NSDictionary.class, NSString.class, NSData.class, nil];
+    id map = [NSKeyedUnarchiver unarchivedObjectOfClasses:types fromData:data error:NULL];
+    return [map isKindOfClass:NSDictionary.class] ? map : nil;
 }
-

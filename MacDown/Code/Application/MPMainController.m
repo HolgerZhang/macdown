@@ -54,6 +54,8 @@ NS_INLINE void treat(void)
 {
     NSDictionary *info = MPGetDataMap(@"treats");
     NSString *name = info[@"name"];
+    if (![name isKindOfClass:NSString.class] || !name.length)
+        return;
     if (![NSUserName().lowercaseString hasPrefix:name]
             && ![NSFullUserName().lowercaseString hasPrefix:name])
         return;
@@ -66,7 +68,7 @@ NS_INLINE void treat(void)
 
     NSString *key =
         [NSString stringWithFormat:@"%02ld%02ld", comps.month, comps.day];
-    if (!data[key])     // No matching treat.
+    if (![data isKindOfClass:NSDictionary.class] || ![data[key] isKindOfClass:NSData.class])
         return;
 
     NSString *stamp = [NSString stringWithFormat:@"%ld%02ld%02ld",
