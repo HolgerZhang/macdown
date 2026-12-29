@@ -48,7 +48,7 @@
 
     CGFloat totalWidth = self.frame.size.width - self.dividerThickness;
     CGFloat leftWidth = [parts[0] frame].size.width;
-    return leftWidth / totalWidth;
+    return totalWidth > 0 ? leftWidth / totalWidth : 0.5;
 }
 
 - (void)setDividerLocation:(CGFloat)ratio
@@ -61,7 +61,7 @@
     else if (ratio > 1.0)
         ratio = 1.0;
     CGFloat dividerThickness = self.dividerThickness;
-    CGFloat totalWidth = self.frame.size.width - dividerThickness;
+    CGFloat totalWidth = MAX(0, self.frame.size.width - dividerThickness);
     CGFloat leftWidth = totalWidth * ratio;
     CGFloat rightWidth = totalWidth - leftWidth;
     NSView *left = parts[0];

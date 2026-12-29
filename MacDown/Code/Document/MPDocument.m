@@ -678,7 +678,6 @@ typedef NS_ENUM(NSUInteger, MPWordCountType) {
     else if (action == @selector(togglePreviewPane:))
     {
         NSMenuItem *it = ((NSMenuItem *)item);
-        it.hidden = (!self.previewVisible && self.previousSplitRatio < 0.0);
         it.title = self.previewVisible ?
             NSLocalizedString(@"Hide Preview Pane",
                               @"Toggle preview pane menu item") :
@@ -1573,15 +1572,14 @@ typedef NS_ENUM(NSUInteger, MPWordCountType) {
         if ((!editorOnRight && subviews[0] == self.preview)
             || (editorOnRight && subviews[1] == self.preview))
         {
+            // 初次载入时恢复的是物理左右比例。用户主动换边时保留各面板宽度。
+            CGFloat savedPosition = self.splitView.dividerLocation;
             [self.splitView swapViews];
-            if (!self.previewVisible && self.previousSplitRatio >= 0.0)
+            if (!changedKey)
+                self.splitView.dividerLocation = savedPosition;
+            else if (self.previousSplitRatio >= 0.0)
                 self.previousSplitRatio = 1.0 - self.previousSplitRatio;
-
-            // Need to queue this or the views won't be initialised correctly.
-            // Don't really know why, but this works.
-            [[NSOperationQueue mainQueue] addOperationWithBlock:^{
-                self.splitView.needsLayout = YES;
-            }];
+            self.splitView.needsLayout = YES;
         }
     }
 

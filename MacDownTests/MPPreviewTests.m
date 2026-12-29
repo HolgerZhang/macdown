@@ -9,6 +9,9 @@
 
 @interface MPDocument (MPPreviewTesting)
 - (IBAction)togglePreviewPane:(id)sender;
+- (IBAction)toggleEditorPane:(id)sender;
+- (IBAction)setEditorOneQuarter:(id)sender;
+- (IBAction)setEditorThreeQuarters:(id)sender;
 - (void)withCurrentHTML:(dispatch_block_t)action;
 - (BOOL)canOpenPreviewURL:(NSURL *)url;
 - (BOOL)canCreatePreviewFileAtURL:(NSURL *)url;
@@ -18,6 +21,7 @@
 @property (strong) MPDocument *document;
 @property (strong) NSDictionary *savedSettings;
 @property (strong) NSURL *directory;
+@property BOOL restoreLayout;
 @end
 
 @implementation MPPreviewTests
@@ -37,6 +41,7 @@
         @"htmlCodeBlockAccessory": @(MPCodeBlockAccessoryNone),
         @"htmlMermaid": @NO, @"htmlGraphviz": @NO,
         @"editorSyncScrolling": @YES, @"htmlLineNumbers": @NO,
+        @"editorOnRight": @NO,
         @"htmlDefaultDirectoryUrl": self.directory, @"htmlStyleName": @"GitHub2",
         @"previewZoomRelativeToBaseFontSize": @NO,
         @"editorBaseFontInfo": prefs.editorBaseFontInfo,
@@ -76,8 +81,11 @@
     XCTAssertNotNil(self.document.windowControllers.firstObject.window);
     // 每个用例从相同布局开始，不读写用户保存的分栏比例。
     MPDocumentSplitView *split = [self.document valueForKey:@"splitView"];
-    split.autosaveName = nil;
-    [split setDividerLocation:0.5];
+    if (!self.restoreLayout)
+    {
+        split.autosaveName = nil;
+        [split setDividerLocation:0.5];
+    }
     self.continueAfterFailure = NO;
     XCTAssertTrue([self.preview isKindOfClass:WKWebView.class]);
     [self waitUntil:^BOOL{
@@ -96,6 +104,67 @@
     }];
     [self waitForExpectationsWithTimeout:5 handler:nil];
     return value;
+}
+
+- (void)testReopeningWithEditorOnRightKeepsDivider
+{
+    self.restoreLayout = YES;
+    NSURL *url = [self.directory URLByAppendingPathComponent:@"layout.md"];
+    NSString *key = [@"NSSplitView Subview Frames " stringByAppendingString:url.absoluteString];
+    NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+    MPPreferences.sharedInstance.editorOnRight = YES;
+    @try
+    {
+        for (int index = 0; index < 4; index++)
+        {
+            self.document.fileURL = url;
+            [self openMarkdown:@"# Test"];
+            self.continueAfterFailure = YES;
+            MPDocumentSplitView *split = [self.document valueForKey:@"splitView"];
+            XCTAssertEqual(split.subviews.firstObject, self.preview);
+            if (index == 0)
+                [self.document setEditorOneQuarter:nil];
+            [split layoutSubtreeIfNeeded];
+            [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:.08]];
+            XCTAssertEqual([defaults arrayForKey:key].count, 2u);
+            XCTAssertEqualWithAccuracy(split.dividerLocation, 0.25, 0.01);
+            [self.document close];
+            self.document = [MPDocument new];
+        }
+    }
+    @finally
+    {
+        [defaults removeObjectForKey:key];
+        [NSWindow removeFrameUsingName:url.absoluteString];
+    }
+}
+
+- (void)testSwappingEditorPreservesWidthAndRestoresHiddenPanes
+{
+    [self openMarkdown:@"# Layout"];
+    self.continueAfterFailure = YES;
+    MPPreferences *prefs = MPPreferences.sharedInstance;
+    MPDocumentSplitView *split = [self.document valueForKey:@"splitView"];
+    [self.document setEditorOneQuarter:nil];
+    XCTAssertEqualWithAccuracy(split.dividerLocation, 0.25, 0.01);
+    prefs.editorOnRight = YES;
+    XCTAssertEqual(split.subviews.firstObject, self.preview);
+    XCTAssertEqualWithAccuracy(split.dividerLocation, 0.75, 0.01);
+    [self.document setEditorOneQuarter:nil];
+    XCTAssertEqualWithAccuracy(split.dividerLocation, 0.25, 0.01);
+    [self.document toggleEditorPane:nil];
+    XCTAssertFalse(self.document.editorVisible);
+    prefs.editorOnRight = NO;
+    XCTAssertFalse(self.document.editorVisible);
+    [self.document toggleEditorPane:nil];
+    XCTAssertTrue(self.document.editorVisible);
+    XCTAssertEqualWithAccuracy(split.dividerLocation, 0.75, 0.01);
+    [self.document togglePreviewPane:nil];
+    prefs.editorOnRight = YES;
+    XCTAssertFalse(self.document.previewVisible);
+    [self.document togglePreviewPane:nil];
+    XCTAssertTrue(self.document.previewVisible);
+    XCTAssertEqualWithAccuracy(split.dividerLocation, 0.25, 0.01);
 }
 
 - (void)testPreviewUsesRenderedDOM
