@@ -354,9 +354,8 @@ typedef NS_ENUM(NSUInteger, MPWordCountType) {
     configuration.defaultWebpagePreferences.allowsContentJavaScript = NO;
     configuration.websiteDataStore = WKWebsiteDataStore.nonPersistentDataStore;
     WKUserContentController *content = configuration.userContentController;
-    for (NSString *name in @[@"previewScroll", @"previewLayout"])
-        [content addScriptMessageHandler:self contentWorld:WKContentWorld.defaultClientWorld
-                                    name:name];
+    [content addScriptMessageHandler:self contentWorld:WKContentWorld.defaultClientWorld
+                                name:@"previewScroll"];
 
     NSView *placeholder = self.previewPlaceholder;
     WKWebView *preview = [[WKWebView alloc] initWithFrame:placeholder.frame
@@ -837,10 +836,21 @@ typedef NS_ENUM(NSUInteger, MPWordCountType) {
     if (navigation != self.previewNavigation)
         return;
 
-    self.isPreviewReady = YES;
-    [self previewDidFinishLoadingContent];
-    if (self.preferences.editorShowWordCount)
-        [self updateWordCount];
+    // 导航结束时本地图表和公式仍可能在排版，打印与滚动同步要使用最终尺寸。
+    __weak typeof(self) weakSelf = self;
+    NSString *ready = @"await Promise.allSettled([window.macDownDiagrams,"
+                       @"window.MathJax?.startup?.promise]);";
+    [webView callAsyncJavaScript:ready arguments:nil inFrame:nil
+        inContentWorld:WKContentWorld.defaultClientWorld
+        completionHandler:^(id result, NSError *error) {
+            typeof(self) document = weakSelf;
+            if (!document || navigation != document.previewNavigation)
+                return;
+            document.isPreviewReady = YES;
+            [document previewDidFinishLoadingContent];
+            if (document.preferences.editorShowWordCount)
+                [document updateWordCount];
+        }];
 }
 
 - (void)webViewWebContentProcessDidTerminate:(WKWebView *)webView
@@ -879,13 +889,9 @@ typedef NS_ENUM(NSUInteger, MPWordCountType) {
 {
     if (!message.frameInfo.isMainFrame || !self.isPreviewReady)
         return;
-    if ([message.name isEqualToString:@"previewLayout"])
-        [self previewDidFinishLoadingContent];
-    else if ([message.name isEqualToString:@"previewScroll"])
-    {
-        if ([message.body isKindOfClass:[NSNumber class]])
-            self.lastPreviewScrollTop = [(NSNumber *)message.body doubleValue];
-    }
+    if ([message.name isEqualToString:@"previewScroll"] &&
+        [message.body isKindOfClass:NSNumber.class])
+        self.lastPreviewScrollTop = [message.body doubleValue];
 }
 
 

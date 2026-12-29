@@ -20,11 +20,16 @@
 #import "MPPreferences.h"
 
 static NSString * const kMPPrismScriptDirectory = @"Prism/components";
-static NSString * const kMPPrismThemeDirectory = @"Prism/themes";
 static NSString * const kMPPrismPluginDirectory = @"Prism/plugins";
 static size_t kMPRendererNestingLevel = SIZE_MAX;
 static int kMPRendererTOCLevel = 6;  // h1 to h6.
 
+
+NS_INLINE BOOL MPIsGraphvizLanguage(NSString *name)
+{
+    return [@[@"dot", @"circo", @"fdp", @"neato", @"osage", @"patchwork", @"sfdp", @"twopi"]
+        containsObject:name];
+}
 
 NS_INLINE NSURL *MPExtensionURL(NSString *name, NSString *extension)
 {
@@ -196,11 +201,7 @@ NS_INLINE BOOL MPAreNilableStringsEqual(NSString *s1, NSString *s2)
 @property (readonly) NSArray *prismStylesheets;
 @property (readonly) NSArray *prismScripts;
 @property (readonly) NSArray *mathjaxScripts;
-@property (readonly) NSArray *mermaidStylesheets;
-@property (readonly) NSArray *mermaidScripts;
-@property (readonly) NSArray *graphvizScripts;
 @property (readonly) NSArray *stylesheets;
-@property (readonly) NSArray *scripts;
 @property (copy) NSString *currentHtml;
 @property (strong) NSOperationQueue *parseQueue;
 @property int extensions;
@@ -276,8 +277,7 @@ NS_INLINE hoedown_buffer *language_addition(
     NSString *lowercase = lang.lowercaseString;
     NSString *canonical = aliasMap[lowercase] ?: lowercase;
     // 只接受内置语法和图表名，围栏中的内容不直接作为脚本路径。
-    if (!languageMap[canonical] && ![@[@"circo", @"fdp", @"neato", @"osage", @"twopi"]
-        containsObject:canonical])
+    if (!languageMap[canonical] && !MPIsGraphvizLanguage(canonical))
         return NULL;
     add_to_languages(canonical, languages, languageMap);
     if ([lang isEqualToString:canonical])
@@ -414,98 +414,46 @@ NS_INLINE void MPFreeHTMLRenderer(hoedown_renderer *htmlRenderer)
     return @[[MPScript javaScriptWithURL:setup], [MPScript javaScriptWithURL:library]];
 }
 
-- (NSArray *)mermaidStylesheets
-{
-    NSMutableArray *stylesheets = [NSMutableArray array];
-    
-    NSURL *url = MPExtensionURL(@"mermaid.forest", @"css");
-    [stylesheets addObject:[MPStyleSheet CSSWithURL:url]];
-    
-    return stylesheets;
-}
-
-- (NSArray *)mermaidScripts
-{
-    // TODO
-    NSMutableArray *scripts = [NSMutableArray array];
-
-    {
-        NSURL *url = MPExtensionURL(@"mermaid.min", @"js");
-        [scripts addObject:[MPScript javaScriptWithURL:url]];
-    }
-    {
-        NSURL *url = MPExtensionURL(@"mermaid.init", @"js");
-        [scripts addObject:[MPScript javaScriptWithURL:url]];
-    }
-    
-    return scripts;
-}
-
-- (NSArray *)graphvizScripts
-{
-    // TODO
-    NSMutableArray *scripts = [NSMutableArray array];
-
-    {
-        NSURL *url = MPExtensionURL(@"viz", @"js");
-        [scripts addObject:[MPScript javaScriptWithURL:url]];
-    }
-    {
-        NSURL *url = MPExtensionURL(@"viz.init", @"js");
-        [scripts addObject:[MPScript javaScriptWithURL:url]];
-    }
-    
-    return scripts;
-}
-
 - (NSArray *)stylesheets
 {
-    id<MPRendererDelegate> delegate = self.delegate;
-
     NSMutableArray *stylesheets = [self.baseStylesheets mutableCopy];
-    if ([delegate rendererHasSyntaxHighlighting:self])
-    {
+    if ([self.delegate rendererHasSyntaxHighlighting:self])
         [stylesheets addObjectsFromArray:self.prismStylesheets];
-        // mermaid
-        if ([delegate rendererHasMermaid:self])
-        {
-            [stylesheets addObjectsFromArray:self.mermaidStylesheets];
-        }
-        
-    }
-
-    if ([delegate rendererCodeBlockAccesory:self] == MPCodeBlockAccessoryCustom)
-    {
-        NSURL *url = MPExtensionURL(@"show-information", @"css");
-        [stylesheets addObject:[MPStyleSheet CSSWithURL:url]];
-    }
+    if ([self.delegate rendererCodeBlockAccesory:self] == MPCodeBlockAccessoryCustom)
+        [stylesheets addObject:[MPStyleSheet CSSWithURL:MPExtensionURL(@"show-information", @"css")]];
     return stylesheets;
 }
 
-- (NSArray *)scripts
+// 预览和导出共享相同的资源选择逻辑，普通文档无需加载图表引擎。
+- (NSArray<MPScript *> *)scriptsWithHighlighting:(BOOL)highlighting
 {
-    id<MPRendererDelegate> d = self.delegate;
+    id<MPRendererDelegate> delegate = self.delegate;
     NSMutableArray *scripts = [NSMutableArray array];
     if (self.rendererFlags & HOEDOWN_HTML_USE_TASK_LIST)
-    {
-        NSURL *url = MPExtensionURL(@"tasklist", @"js");
-        [scripts addObject:[MPScript javaScriptWithURL:url]];
-    }
-    if ([d rendererHasSyntaxHighlighting:self])
-    {
+        [scripts addObject:[MPScript javaScriptWithURL:MPExtensionURL(@"tasklist", @"js")]];
+    if (highlighting)
         [scripts addObjectsFromArray:self.prismScripts];
-        // mermaid
-        if ([d rendererHasMermaid:self])
+    BOOL mermaid = [delegate rendererHasMermaid:self] &&
+        [self.currentLanguages containsObject:@"mermaid"];
+    BOOL viz = NO;
+    if ([delegate rendererHasGraphviz:self])
+    {
+        for (NSString *language in self.currentLanguages)
         {
-            [scripts addObjectsFromArray:self.mermaidScripts];
-        }
-        // graphviz
-        if ([d rendererHasGraphviz:self])
-        {
-            [scripts addObjectsFromArray:self.graphvizScripts];
+            if (MPIsGraphvizLanguage(language))
+            {
+                viz = YES;
+                break;
+            }
         }
     }
-    if ([d rendererHasMathJax:self])
+    if (mermaid)
+        [scripts addObject:[MPScript javaScriptWithURL:MPExtensionURL(@"mermaid.min", @"js")]];
+    if (viz)
+        [scripts addObject:[MPScript javaScriptWithURL:MPExtensionURL(@"viz", @"js")]];
+    if (mermaid || viz)
+        [scripts addObject:[MPScript javaScriptWithURL:MPExtensionURL(@"diagrams", @"js")]];
+    if ([delegate rendererHasMathJax:self])
         [scripts addObjectsFromArray:self.mathjaxScripts];
     return scripts;
 }
@@ -589,7 +537,8 @@ NS_INLINE void MPFreeHTMLRenderer(hoedown_renderer *htmlRenderer)
 - (NSArray<NSURL *> *)previewScriptURLs
 {
     NSMutableArray *urls = [NSMutableArray array];
-    for (MPScript *script in self.scripts)
+    BOOL highlighting = [self.delegate rendererHasSyntaxHighlighting:self];
+    for (MPScript *script in [self scriptsWithHighlighting:highlighting])
         if (script.url.isFileURL)
             [urls addObject:script.url];
     return urls;
@@ -616,45 +565,13 @@ NS_INLINE void MPFreeHTMLRenderer(hoedown_renderer *htmlRenderer)
 - (NSString *)HTMLForExportWithStyles:(BOOL)withStyles
                          highlighting:(BOOL)withHighlighting
 {
-    MPAssetOption stylesOption = MPAssetNone;
-    MPAssetOption scriptsOption = MPAssetNone;
     NSMutableArray *styles = [NSMutableArray array];
-    NSMutableArray *scripts = [NSMutableArray array];
-
     if (withStyles)
-    {
-        stylesOption = MPAssetEmbedded;
         [styles addObjectsFromArray:self.baseStylesheets];
-    }
     if (withHighlighting)
-    {
-        stylesOption = MPAssetEmbedded;
-        scriptsOption = MPAssetEmbedded;
         [styles addObjectsFromArray:self.prismStylesheets];
-        [scripts addObjectsFromArray:self.prismScripts];
-        if ([self.delegate rendererHasMermaid:self])
-        {
-            [styles addObjectsFromArray:self.mermaidStylesheets];
-            [scripts addObjectsFromArray:self.mermaidScripts];
-        }
-        if ([self.delegate rendererHasGraphviz:self])
-        {
-            [scripts addObjectsFromArray:self.graphvizScripts];
-        }
-
-    }
-    if ([self.delegate rendererHasMathJax:self])
-    {
-        scriptsOption = MPAssetEmbedded;
-        [scripts addObjectsFromArray:self.mathjaxScripts];
-    }
-
-    NSString *title = [self.dataSource rendererHTMLTitle:self];
-    if (!title)
-        title = @"";
-    NSString *html = MPGetHTML(
-        title, self.currentHtml, styles, stylesOption, scripts, scriptsOption);
-    return html;
+    return MPGetHTML([self.dataSource rendererHTMLTitle:self], self.currentHtml,
+        styles, MPAssetEmbedded, [self scriptsWithHighlighting:withHighlighting], MPAssetEmbedded);
 }
 
 @end

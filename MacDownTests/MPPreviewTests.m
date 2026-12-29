@@ -3,6 +3,7 @@
 #import "MPDocument.h"
 #import "MPPreferences.h"
 #import "MPRenderer.h"
+#import "MPUtilities.h"
 
 @interface MPDocument (MPLinkTests)
 - (BOOL)canOpenPreviewURL:(NSURL *)url;
@@ -115,6 +116,19 @@
     XCTAssertEqualObjects([self evaluate:@"document.querySelector('code .keyword').textContent"], @"let");
 }
 
+- (void)testBundledPrismThemes
+{
+    NSArray *names = @[@"Dracula", @"Ghcolors", @"Gruvbox-Dark", @"Material-Dark",
+                       @"Nord", @"One-Dark", @"One-Light", @"Vs"];
+    for (NSString *name in names)
+    {
+        NSURL *url = MPHighlightingThemeURLForName(name);
+        NSString *file = [NSString stringWithFormat:@"prism-%@.css", name.lowercaseString];
+        XCTAssertEqualObjects(url.lastPathComponent, file);
+        XCTAssertTrue([url checkResourceIsReachableAndReturnError:NULL]);
+    }
+}
+
 - (void)testHighlightingDependenciesAliasesAndAccessories
 {
     MPPreferences.sharedInstance.htmlLineNumbers = YES;
@@ -135,6 +149,82 @@
     MPPreferences.sharedInstance.htmlCodeBlockAccessory = MPCodeBlockAccessoryCustom;
     [self openMarkdown:@"```js:Hello&\"World\"\nlet a = 1;\n```\n"];
     XCTAssertEqualObjects([self evaluate:@"document.querySelector('pre')?.dataset.information"], @"Hello&\"World\"");
+}
+
+- (void)testDiagramsAreLocalAndKeepSurroundingText
+{
+    MPPreferences *prefs = MPPreferences.sharedInstance;
+    prefs.htmlGraphviz = YES;
+    prefs.htmlMermaid = YES;
+    prefs.htmlCodeBlockAccessory = MPCodeBlockAccessoryLanguageName;
+    [self openMarkdown:@"Before\n\n```mermaid\ngraph TD\n A-->B\n```\n\nBetween\n\n"
+                        @"```graphviz\ndigraph G { A -> B }\n```\n\n"
+                        @"```mermaid\nsequenceDiagram\n Alice->>Bob: Hello\n```\n\nAfter\n"];
+    XCTAssertEqualObjects([self evaluate:@"[...document.querySelectorAll('img.macdown-diagram')]"
+        @".map(i => [i.alt, i.naturalWidth > 0, i.src.startsWith('data:image/svg+xml')])"],
+        (@[@[@"mermaid", @YES, @YES], @[@"dot", @YES, @YES], @[@"mermaid", @YES, @YES]]));
+    XCTAssertEqualObjects([self evaluate:@"[...document.querySelectorAll('p')].map(p => p.textContent)"],
+                          (@[@"Before", @"Between", @"After"]));
+    XCTAssertEqualObjects([self evaluate:@"document.querySelectorAll('pre, .code-toolbar').length"], @0);
+}
+
+- (void)testBadDiagramKeepsSourceWithoutBlockingOtherBlocks
+{
+    MPPreferences *prefs = MPPreferences.sharedInstance;
+    prefs.htmlSyntaxHighlighting = NO;
+    prefs.htmlGraphviz = YES;
+    prefs.htmlMermaid = YES;
+    [self openMarkdown:@"```mermaid\nnot a diagram\n```\n\n```dot\nnot a graph\n```\n\n"
+                        @"```gv\ngraph { a -- b }\n```\n\n```mermaid\ngraph LR\n A-->B\n```\n"];
+    XCTAssertEqualObjects([self evaluate:@"[...document.querySelectorAll('pre code')].map(c => c.textContent)"],
+                          (@[@"not a diagram", @"not a graph"]));
+    XCTAssertEqualObjects([self evaluate:@"document.querySelectorAll('img.macdown-diagram').length"], @2);
+    XCTAssertEqualObjects([self evaluate:@"document.querySelectorAll('body > svg, body > div > svg').length"], @0);
+}
+
+- (void)testStandaloneHTMLRendersWithoutTheApp
+{
+    MPPreferences *prefs = MPPreferences.sharedInstance;
+    prefs.htmlGraphviz = YES;
+    prefs.htmlMermaid = YES;
+    prefs.htmlMathJax = YES;
+    [self openMarkdown:@"# Local\n\n```mermaid\ngraph LR\n A-->B\n```\n\n"
+                        @"```dot\ndigraph G { p -> q }\n```\n\n"
+                        @"```ts\nconst x: number = 1;\n```\n\n$$x^2$$\n"];
+    MPRenderer *renderer = [self.document valueForKey:@"renderer"];
+    NSString *html = [renderer HTMLForExportWithStyles:YES highlighting:YES];
+    NSURL *file = [self.directory URLByAppendingPathComponent:@"export.html"];
+    XCTAssertTrue([html writeToURL:file atomically:YES encoding:NSUTF8StringEncoding error:NULL]);
+    WKWebView *web = [[WKWebView alloc] initWithFrame:NSMakeRect(0, 0, 600, 400)];
+    [web loadFileURL:file allowingReadAccessToURL:file];
+    [self waitUntil:^BOOL{ return !web.isLoading && web.URL != nil; }];
+    XCTestExpectation *ready = [self expectationWithDescription:@"浏览器独立渲染"];
+    [web callAsyncJavaScript:
+        @"await Promise.all([window.macDownDiagrams, MathJax.startup.promise]);"
+         "return [document.querySelectorAll('img.macdown-diagram').length,"
+         "document.querySelectorAll('mjx-container svg').length,"
+         "document.querySelector('code.language-typescript .keyword')?.textContent,"
+         "document.querySelectorAll('script[src]').length];"
+        arguments:nil inFrame:nil inContentWorld:WKContentWorld.pageWorld
+        completionHandler:^(id result, NSError *error) {
+            XCTAssertNil(error);
+            XCTAssertEqualObjects(result, (@[@2, @1, @"const", @0]));
+            [ready fulfill];
+        }];
+    [self waitForExpectationsWithTimeout:8 handler:nil];
+}
+
+- (void)testPlainDocumentsSkipDiagramEngines
+{
+    MPPreferences.sharedInstance.htmlGraphviz = YES;
+    MPPreferences.sharedInstance.htmlMermaid = YES;
+    [self openMarkdown:@"plain document"];
+    MPRenderer *renderer = [self.document valueForKey:@"renderer"];
+    NSArray *names = [renderer.previewScriptURLs valueForKey:@"lastPathComponent"];
+    XCTAssertFalse([names containsObject:@"mermaid.min.js"]);
+    XCTAssertFalse([names containsObject:@"viz.js"]);
+    NSString *html = [renderer HTMLForExportWithStyles:NO highlighting:YES];
+    XCTAssertFalse([html containsString:@"macDownDiagrams"]);
 }
 
 - (void)testMathIsRenderedByLocalScripts
