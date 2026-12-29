@@ -50,7 +50,7 @@ static const unichar kMPMarkupCharacters[] = {
 };
 
 static NSString * const kMPListLineHeadPattern =
-    @"^(\\s*)((?:(?:\\*|\\+|-|)\\s+)?)((?:\\d+\\.\\s+)?)(\\S)?";
+    @"^([ \\t]*)([-+*]|([0-9]+)\\.)([ \\t]+)(\\[[ xX]\\](?:[ \\t]+|$))?";
 static NSString * const kMPBlockquoteLinePattern = @"^((?:\\> ?)+).*$";
 
 
@@ -505,100 +505,58 @@ static NSString * const kMPBlockquoteLinePattern = @"^((?:\\> ?)+).*$";
 
 - (BOOL)completeNextListItem:(BOOL)autoIncrement
 {
-    NSRange selectedRange = self.selectedRange;
-    NSUInteger location = selectedRange.location;
+    NSRange selection = self.selectedRange;
     NSString *content = self.string;
-    if (selectedRange.length || !content.length)
+    if (selection.length || !selection.location || selection.location > content.length)
         return NO;
 
-    NSInteger start = [content locationOfFirstNewlineBefore:location] + 1;
-    NSUInteger end = location;
-    NSUInteger nonwhitespace =
-        [content locationOfFirstNonWhitespaceCharacterInLineBefore:location];
-
-    // No non-whitespace character at this line.
-    if (nonwhitespace == location)
+    NSUInteger start, end;
+    [content getLineStart:&start end:NULL contentsEnd:&end forRange:selection];
+    if (selection.location <= start || selection.location > end)
+        return NO;
+    NSString *line = [content substringWithRange:NSMakeRange(start, end - start)];
+    static NSRegularExpression *regex;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        regex = [NSRegularExpression regularExpressionWithPattern:kMPListLineHeadPattern
+                                                         options:0 error:NULL];
+    });
+    NSTextCheckingResult *match = [regex firstMatchInString:line options:0
+                                                     range:NSMakeRange(0, line.length)];
+    if (!match || start + NSMaxRange(match.range) > selection.location)
         return NO;
 
-    NSRange range = NSMakeRange(start, end - start);
-    NSString *line = [self.string substringWithRange:range];
-
-    NSRegularExpressionOptions options = NSRegularExpressionAnchorsMatchLines;
-    NSRegularExpression *regex =
-        [[NSRegularExpression alloc] initWithPattern:kMPListLineHeadPattern
-                                             options:options
-                                               error:NULL];
-    NSTextCheckingResult *result =
-        [regex firstMatchInString:line options:0
-                            range:NSMakeRange(0, line.length)];
-    if (!result || result.range.location == NSNotFound)
-        return NO;
-
-    NSString *t = nil;
-    BOOL isUl = ([result rangeAtIndex:2].length != 0);
-    BOOL isOl = ([result rangeAtIndex:3].length != 0);
-    BOOL previousLineEmpty = ([result rangeAtIndex:4].length == 0);
-    if (previousLineEmpty)
+    NSString *indent = [line substringWithRange:[match rangeAtIndex:1]];
+    NSString *prefix = [@"\n" stringByAppendingString:indent];
+    if (NSMaxRange(match.range) == line.length)
     {
-        NSRange replaceRange = NSMakeRange(NSNotFound, 0);
-        if (isUl)
-            replaceRange = [result rangeAtIndex:2];
-        else if (isOl)
-            replaceRange = [result rangeAtIndex:3];
-        if (replaceRange.length)
-        {
-            replaceRange.location += start;
-            [self shouldChangeTextInRange:range replacementString:@""];
-            [self replaceCharactersInRange:range withString:@""];
-        }
-        t = @"";
-    }
-    else if (isUl)
-    {
-        NSRange range = [result rangeAtIndex:2];
-        range.length -= 1;      // Exclude trailing whitespace.
-        t = [line substringWithRange:range];
-    }
-    else if (isOl)
-    {
-        NSRange range = [result rangeAtIndex:3];
-        range.length -= 1;      // Exclude trailing space.
-        NSString *captured = [line substringWithRange:range];
-        NSInteger i = captured.integerValue;
-        if (autoIncrement)
-            i += 1;
-        t = [NSString stringWithFormat:@"%ld.", i];
-    }
-    if (!t)
-        return NO;
-
-    [self insertNewline:self];
-    location += 1;  // Shift for inserted newline.
-
-    NSString *indent = [line substringWithRange:[result rangeAtIndex:1]];
-    NSUInteger contentLength = content.length;
-
-    // Has matching list item. Only insert indent.
-    NSRange r = NSMakeRange(location, t.length);
-    if (contentLength > location + t.length
-            && [[content substringWithRange:r] isEqualToString:t])
-    {
-        [self insertText:indent];
+        // 空项目退出列表。一次替换让撤销同时恢复缩进、标记和复选框。
+        [self insertText:prefix replacementRange:NSMakeRange(start, end - start)];
         return YES;
     }
 
-    NSString *it = [NSString stringWithFormat:@"%@%@", indent, t];
+    NSString *marker = [line substringWithRange:[match rangeAtIndex:2]];
+    NSRange number = [match rangeAtIndex:3];
+    if (autoIncrement && number.length)
+    {
+        NSInteger value = [line substringWithRange:number].integerValue;
+        if (value < NSIntegerMax)
+            marker = [NSString stringWithFormat:@"%ld.", (long)(value + 1)];
+    }
+    NSString *space = [line substringWithRange:[match rangeAtIndex:4]];
+    marker = [marker stringByAppendingString:space];
 
-    // Has indent and matching list item. Accept it.
-    r = NSMakeRange(location, it.length);
-    if (contentLength > location + it.length
-            && [[content substringWithRange:r] isEqualToString:it])
-        return YES;
-
-    // Insert completion for normal cases.
-    if (t.length)
-        it = [NSString stringWithFormat:@"%@ ", it];
-    [self insertText:it];
+    // 在行中间拆分时，沿用光标后已有的列表标记和勾选状态。
+    NSString *rest = [line substringFromIndex:selection.location - start];
+    if ([rest hasPrefix:[indent stringByAppendingString:marker]])
+        prefix = @"\n";
+    else if (![rest hasPrefix:marker])
+    {
+        prefix = [prefix stringByAppendingString:marker];
+        if ([match rangeAtIndex:5].length)
+            prefix = [prefix stringByAppendingString:@"[ ] "];
+    }
+    [self insertText:prefix replacementRange:selection];
     return YES;
 }
 

@@ -94,54 +94,40 @@ void hoedown_patch_render_listitem(
     hoedown_buffer *ob, const hoedown_buffer *text, hoedown_list_flags flags,
     const hoedown_renderer_data *data)
 {
-	if (text)
+    if (text)
     {
         hoedown_html_renderer_state *state = data->opaque;
+        size_t size = text->size;
+        while (size && text->data[size - 1] == '\n')
+            size--;
+        size_t start = (flags & HOEDOWN_LI_BLOCK) && size >= 3 &&
+            !memcmp(text->data, "<p>", 3) ? 3 : 0;
         size_t offset = 0;
-        if (flags & HOEDOWN_LI_BLOCK)
-            offset = 3;
-
-        // Do task list checkbox ([x] or [ ]).
-        if (USE_TASK_LIST(state) && text->size >= 3)
+        if (USE_TASK_LIST(state) && size >= start + 3)
         {
-            if (strncmp((char *)(text->data + offset), "[ ]", 3) == 0)
+            const uint8_t *item = text->data + start;
+            int checked = item[1] == 'x' || item[1] == 'X';
+            if (item[0] == '[' && (checked || item[1] == ' ') && item[2] == ']' &&
+                (size == start + 3 || item[3] == ' ' || item[3] == '\t' ||
+                 item[3] == '\n' || (size >= start + 7 && !memcmp(item + 3, "</p>", 4))))
             {
                 HOEDOWN_BUFPUTSL(ob, "<li class=\"task-list-item\">");
-                hoedown_buffer_put(ob, text->data, offset);
+                hoedown_buffer_put(ob, text->data, start);
+                HOEDOWN_BUFPUTSL(ob, "<input type=\"checkbox\" disabled");
+                if (checked)
+                    HOEDOWN_BUFPUTSL(ob, " checked");
                 if (USE_XHTML(state))
-                    HOEDOWN_BUFPUTSL(ob, "<input type=\"checkbox\" />");
-                else
-                    HOEDOWN_BUFPUTSL(ob, "<input type=\"checkbox\">");
-				offset += 3;
-            }
-            else if (strncmp((char *)(text->data + offset), "[x]", 3) == 0)
-            {
-                HOEDOWN_BUFPUTSL(ob, "<li class=\"task-list-item\">");
-                hoedown_buffer_put(ob, text->data, offset);
-                if (USE_XHTML(state))
-                    HOEDOWN_BUFPUTSL(ob, "<input type=\"checkbox\" checked />");
-                else
-                    HOEDOWN_BUFPUTSL(ob, "<input type=\"checkbox\" checked>");
-				offset += 3;
-            }
-            else
-            {
-                HOEDOWN_BUFPUTSL(ob, "<li>");
-                offset = 0;
+                    HOEDOWN_BUFPUTSL(ob, " /");
+                HOEDOWN_BUFPUTSL(ob, ">");
+                offset = start + 3;
             }
         }
-        else
-        {
+        if (!offset)
             HOEDOWN_BUFPUTSL(ob, "<li>");
-            offset = 0;
-        }
-		size_t size = text->size;
-		while (size && text->data[size - offset - 1] == '\n')
-			size--;
-
-		hoedown_buffer_put(ob, text->data + offset, size - offset);
-	}
-	HOEDOWN_BUFPUTSL(ob, "</li>\n");
+        if (size > offset)
+            hoedown_buffer_put(ob, text->data + offset, size - offset);
+    }
+    HOEDOWN_BUFPUTSL(ob, "</li>\n");
 }
 
 // Adds a "toc" class to the outmost UL element to support TOC styling.

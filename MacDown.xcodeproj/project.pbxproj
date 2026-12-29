@@ -76,6 +76,7 @@
 		712C133B27200011010BF6A1 /* MPToolbarControllerTests.m in Sources */ = {isa = PBXBuildFile; fileRef = 712C133A27200011010BF6A1 /* MPToolbarControllerTests.m */; };
 		0C0D49FE5DDA401993784E97 /* MPPreviewTests.m in Sources */ = {isa = PBXBuildFile; fileRef = CDCB642E13E041069B6241CF /* MPPreviewTests.m */; };
 		9F14840FFE884586833199A3 /* MPRecentDocumentTests.m in Sources */ = {isa = PBXBuildFile; fileRef = B85310A5438C4BE8B309326F /* MPRecentDocumentTests.m */; };
+		B4F9487389FF4D13886127DE /* MPListItemTests.m in Sources */ = {isa = PBXBuildFile; fileRef = 4E62E9B531A54099A2481C2F /* MPListItemTests.m */; };
 		1FF207631941CF22005B5654 /* WebKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 1FF207621941CF22005B5654 /* WebKit.framework */; };
 		1FFEB31919729F7C00B2254F /* MPAssetTests.m in Sources */ = {isa = PBXBuildFile; fileRef = 1FFEB31819729F7C00B2254F /* MPAssetTests.m */; };
 		1FFEB31D19729FEF00B2254F /* test.css in Resources */ = {isa = PBXBuildFile; fileRef = 1FFEB31C19729FEF00B2254F /* test.css */; };
@@ -467,6 +468,7 @@
 		712C133A27200011010BF6A1 /* MPToolbarControllerTests.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = MPToolbarControllerTests.m; sourceTree = "<group>"; };
 		CDCB642E13E041069B6241CF /* MPPreviewTests.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = MPPreviewTests.m; sourceTree = "<group>"; };
 		B85310A5438C4BE8B309326F /* MPRecentDocumentTests.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = MPRecentDocumentTests.m; sourceTree = "<group>"; };
+		4E62E9B531A54099A2481C2F /* MPListItemTests.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = MPListItemTests.m; sourceTree = "<group>"; };
 		1FF207621941CF22005B5654 /* WebKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = WebKit.framework; path = System/Library/Frameworks/WebKit.framework; sourceTree = SDKROOT; };
 		35094872E46F41A698990232 /* PDFKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = PDFKit.framework; path = System/Library/Frameworks/PDFKit.framework; sourceTree = SDKROOT; };
 		1FFEB31819729F7C00B2254F /* MPAssetTests.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = MPAssetTests.m; sourceTree = "<group>"; };
@@ -835,6 +837,7 @@
 				712C133A27200011010BF6A1 /* MPToolbarControllerTests.m */,
 				CDCB642E13E041069B6241CF /* MPPreviewTests.m */,
 				B85310A5438C4BE8B309326F /* MPRecentDocumentTests.m */,
+				4E62E9B531A54099A2481C2F /* MPListItemTests.m */,
 				1F25E1C21A50F4F10029371D /* MPColorTests.m */,
 				1FCDCA311944F96E00B1F966 /* MPPreferencesTests.m */,
 				1FFF301C1948A5320009AF24 /* MPStringLookupTests.m */,
@@ -1283,6 +1286,7 @@
 				712C133B27200011010BF6A1 /* MPToolbarControllerTests.m in Sources */,
 				0C0D49FE5DDA401993784E97 /* MPPreviewTests.m in Sources */,
 				9F14840FFE884586833199A3 /* MPRecentDocumentTests.m in Sources */,
+				B4F9487389FF4D13886127DE /* MPListItemTests.m in Sources */,
 				1FFEB3271972DAB400B2254F /* MPHTMLTabularizeTests.m in Sources */,
 				1F25E1C31A50F4F10029371D /* MPColorTests.m in Sources */,
 				1FFF301D1948A5320009AF24 /* MPStringLookupTests.m in Sources */,

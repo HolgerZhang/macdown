@@ -430,8 +430,6 @@ NS_INLINE void MPFreeHTMLRenderer(hoedown_renderer *htmlRenderer)
 {
     id<MPRendererDelegate> delegate = self.delegate;
     NSMutableArray *scripts = [NSMutableArray array];
-    if (self.rendererFlags & HOEDOWN_HTML_USE_TASK_LIST)
-        [scripts addObject:[MPScript javaScriptWithURL:MPExtensionURL(@"tasklist", @"js")]];
     if (highlighting)
         [scripts addObjectsFromArray:self.prismScripts];
     BOOL mermaid = [delegate rendererHasMermaid:self] &&

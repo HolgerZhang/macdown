@@ -42,6 +42,7 @@
         @"htmlMermaid": @NO, @"htmlGraphviz": @NO,
         @"editorSyncScrolling": @YES, @"htmlLineNumbers": @NO,
         @"editorOnRight": @NO, @"editorStyleName": @"Writer",
+        @"editorInsertPrefixInBlock": @YES, @"editorAutoIncrementNumberedLists": @YES,
         @"htmlDefaultDirectoryUrl": self.directory, @"htmlStyleName": @"GitHub2",
         @"previewZoomRelativeToBaseFontSize": @NO,
         @"editorBaseFontInfo": prefs.editorBaseFontInfo,
@@ -585,6 +586,49 @@
             [[self.document valueForKey:@"isPreviewReady"] boolValue];
     }];
     XCTAssertTrue([[self evaluate:@"document.body.innerText"] containsString:text]);
+}
+
+- (void)testReturnAndUndoInDocumentEditor
+{
+    [self openMarkdown:@"- [X] 已完成"];
+    NSTextView *editor = [self.document valueForKey:@"editor"];
+    editor.selectedRange = NSMakeRange(editor.string.length, 0);
+    [editor doCommandBySelector:@selector(insertNewline:)];
+    XCTAssertEqualObjects(editor.string, @"- [X] 已完成\n- [ ] ");
+    [self waitUntil:^BOOL{
+        return [self.document.html componentsSeparatedByString:@"task-list-item"].count == 3 &&
+               [[self.document valueForKey:@"isPreviewReady"] boolValue];
+    }];
+    XCTAssertEqualObjects([self evaluate:@"[...document.querySelectorAll('input')].map(i=>i.checked)"],
+                          (@[@YES, @NO]));
+    [editor breakUndoCoalescing];
+    XCTAssertTrue(editor.undoManager.canUndo);
+    [editor.undoManager undo];
+    XCTAssertEqualObjects(editor.string, @"- [X] 已完成");
+    MPPreferences.sharedInstance.editorInsertPrefixInBlock = NO;
+    editor.selectedRange = NSMakeRange(editor.string.length, 0);
+    [editor doCommandBySelector:@selector(insertNewline:)];
+    XCTAssertEqualObjects(editor.string, @"- [X] 已完成\n");
+}
+
+- (void)testTaskCheckboxesAndOrdinaryBrackets
+{
+    [self openMarkdown:@"- [x] Done\n- [ ] Pending\n- [X] Done Again\n- [x]literal\n- Plain\n"
+                       @"\n1. [ ] First\n\n2. [x] Second\n"];
+    XCTAssertEqualObjects([self evaluate:@"[...document.querySelectorAll('li input')].map(i=>i.checked)"],
+                          (@[@YES, @NO, @YES, @NO, @YES]));
+    XCTAssertEqualObjects([self evaluate:@"document.querySelectorAll('li input:disabled').length"], @5);
+    XCTAssertTrue([[self evaluate:@"document.body.innerText"] containsString:@"[x]literal"]);
+    MPRenderer *renderer = [self.document valueForKey:@"renderer"];
+    NSString *html = [renderer HTMLForExportWithStyles:NO highlighting:NO];
+    XCTAssertTrue([html containsString:@"<input type=\"checkbox\" disabled checked>"]);
+    XCTAssertFalse([html containsString:@"<script"]);
+    MPPreferences.sharedInstance.htmlTaskList = NO;
+    [self waitUntil:^BOOL{
+        return ![self.document.html containsString:@"type=\"checkbox\""] &&
+            [[self.document valueForKey:@"isPreviewReady"] boolValue];
+    }];
+    XCTAssertEqualObjects([self evaluate:@"document.querySelectorAll('input').length"], @0);
 }
 
 - (void)testManualRenderBackToLive
