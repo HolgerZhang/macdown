@@ -45,4 +45,35 @@
                           @"Preferences not preserving font info correctly.");
 }
 
+- (void)testSparkleFeedSelection
+{
+    NSMenu *menu = NSApp.mainMenu.itemArray.firstObject.submenu;
+    NSMenuItem *item = nil;
+    for (NSMenuItem *candidate in menu.itemArray)
+    {
+        if (candidate.action == NSSelectorFromString(@"checkForUpdates:"))
+            item = candidate;
+    }
+    XCTAssertNotNil(item);
+    id controller = item.target;
+    XCTAssertEqualObjects(NSStringFromClass([controller class]), @"SPUStandardUpdaterController");
+    id updater = [controller valueForKey:@"updater"];
+    BOOL previous = self.preferences.updateIncludesPreReleases;
+    @try
+    {
+        for (NSString *channel in @[@"stable", @"testing"])
+        {
+            self.preferences.updateIncludesPreReleases = [channel isEqual:@"testing"];
+            NSURL *feed = [updater valueForKey:@"feedURL"];
+            NSString *expected = [NSString stringWithFormat:
+                @"https://raw.githubusercontent.com/HolgerZhang/macdown/refs/heads/modernize/arm64/Updates/%@.xml", channel];
+            XCTAssertEqualObjects(feed.absoluteString, expected);
+        }
+    }
+    @finally
+    {
+        self.preferences.updateIncludesPreReleases = previous;
+    }
+}
+
 @end

@@ -17,9 +17,12 @@ def run(*args):
 
 def sign_app(app, identity):
     framework = app / 'Contents/Frameworks/Sparkle.framework'
-    updater = framework / 'Versions/A/Resources/Autoupdate.app'
+    sparkle = framework / 'Versions/B'
     cli = app / 'Contents/SharedSupport/bin/macdown'
-    for target in (updater / 'Contents/MacOS/fileop', updater, framework, cli, app):
+    for target in (sparkle / 'XPCServices/Downloader.xpc',
+                   sparkle / 'XPCServices/Installer.xpc',
+                   sparkle / 'Autoupdate', sparkle / 'Updater.app',
+                   framework, cli, app):
         run('codesign', '--force', '--timestamp', '--options', 'runtime',
             '--sign', identity, target)
     run('codesign', '--verify', '--strict', '--deep', app)
