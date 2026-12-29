@@ -47,6 +47,11 @@
 
 - (void)testSparkleFeedSelection
 {
+    NSDictionary *info = NSBundle.mainBundle.infoDictionary;
+    NSDictionary *transport = info[@"NSAppTransportSecurity"];
+    XCTAssertFalse([transport[@"NSAllowsArbitraryLoads"] boolValue]);
+    XCTAssertNil(transport[@"NSExceptionDomains"]);
+    XCTAssertTrue([info[@"SUPublicEDKey"] length] > 0);
     NSMenu *menu = NSApp.mainMenu.itemArray.firstObject.submenu;
     NSMenuItem *item = nil;
     for (NSMenuItem *candidate in menu.itemArray)
