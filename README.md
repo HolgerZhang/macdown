@@ -1,6 +1,6 @@
 # MacDown
 
-> **Apple Silicon 维护分支**　`modernize/arm64` 面向 macOS 12 及以上版本，支持 arm64 和 x86_64。请按[构建与测试说明](#构建与测试)生成本分支的应用。下方的原项目下载链接和 Homebrew 命令指向上游发行版。
+> **Apple Silicon 维护分支**　`modernize/arm64` 面向 macOS 12 及以上版本，支持 arm64 和 x86_64。从 [GitHub Releases](https://github.com/HolgerZhang/macdown/releases/latest) 下载通用安装包，或按[构建与测试说明](#构建与测试)自行构建。下方的原项目下载链接和 Homebrew 命令指向上游发行版。
 
 [![](https://img.shields.io/github/release/MacDownApp/macdown.svg)](http://macdown.uranusjr.com/download/latest/)
 ![Total downloads](https://img.shields.io/github/downloads/MacDownApp/macdown/latest/total.svg)
@@ -77,11 +77,11 @@ lipo -archs Build/DerivedData/Build/Products/Release/MacDown.app/Contents/MacOS/
 
 本分支由 [Holger Zhang](https://github.com/HolgerZhang) 维护。“关于 MacDown”和 `macdown --version` 显示完整版本。例如 `26.12.29-0d43 (1111.11)`，前半段是构建机的本地日期，`0d43` 中的 43 是上游 `v0.8.0d71` 之后的提交数。括号内为 Sparkle 比较的 `CFBundleVersion`，1111 是分支起点的提交总数，11 是此后的提交数。同一提交次日重新构建只改变日期。请保留完整 Git 历史，浅克隆的计数只覆盖本地可见的历史。
 
-“检查更新”默认读取本分支的[稳定版清单](Updates/stable.xml)。在偏好设置的通用页面勾选“包括预发行版本”后读取[预发行版清单](Updates/testing.xml)。两个清单的初始条目仅链接到源码。创建 GitHub Release 后，还需在对应清单中写入可下载的版本。
+“检查更新”默认读取本分支的[稳定版清单](Updates/stable.xml)。在偏好设置的通用页面勾选“包括预发行版本”后读取[预发行版清单](Updates/testing.xml)。两个渠道均可下载已签名并通过 Apple 公证的 [v26.12.29 正式版](https://github.com/HolgerZhang/macdown/releases/tag/v26.12.29)。创建 GitHub Release 后，还需在对应清单中写入可下载的版本。
 
 在已配置 Developer ID Application 证书和本分支 Sparkle 签名密钥的维护者电脑上执行 `python3 Tools/build_for_release.py`。脚本在 `Build/<版本号>/` 下生成签名应用，在 `Build/` 下生成通用 ZIP，并打印 Sparkle 的 `<item>`。脚本只在本机打包，不提交公证或发布。多张证书可用 `--identity` 指定完整证书名称。
 
-发布时使用 `v<版本号>` 标签，将最终 ZIP 放到 [GitHub Releases](https://github.com/HolgerZhang/macdown/releases)。如公证后装订票据并重新打包，用 `Pods/Sparkle/bin/sign_update <最终 ZIP 路径>` 重新生成签名和长度。确认下载链接与签名对应同一个包，再将条目写入清单。预发行版只更新 `testing.xml`，稳定版同步到两个清单。可下载版本的构建号应高于已分发的测试包。
+本次发布使用 `v26.12.29` 标签和 `MacDown-26.12.29-universal.zip` 文件名。发布时请按实际标签和文件名更新脚本输出的下载地址，将最终 ZIP 放到 [GitHub Releases](https://github.com/HolgerZhang/macdown/releases)。如公证后装订票据并重新打包，用 `Pods/Sparkle/bin/sign_update <最终 ZIP 路径>` 重新生成签名和长度。确认下载链接与签名对应同一个包，再将条目写入清单。预发行版只更新 `testing.xml`，稳定版同步到两个清单。可下载版本的构建号应高于已分发的测试包。
 
 ### 本轮合入的上游改动
 
