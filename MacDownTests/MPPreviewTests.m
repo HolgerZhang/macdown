@@ -67,6 +67,7 @@
         @"editorSyncScrolling": @YES, @"htmlLineNumbers": @NO,
         @"editorOnRight": @NO, @"editorStyleName": @"Writer",
         @"editorInsertPrefixInBlock": @YES, @"editorAutoIncrementNumberedLists": @YES,
+        @"editorConvertTabs": @YES,
         @"htmlDefaultDirectoryUrl": self.directory, @"htmlStyleName": @"GitHub2",
         @"previewZoomRelativeToBaseFontSize": @NO,
         @"editorBaseFontInfo": prefs.editorBaseFontInfo,
@@ -759,6 +760,33 @@
             [[self.document valueForKey:@"isPreviewReady"] boolValue];
     }];
     XCTAssertTrue([[self evaluate:@"document.body.innerText"] containsString:text]);
+}
+
+- (void)testQuoteIndentAndTabUseOneReplacement
+{
+    [self openMarkdown:@"> 中文> "];
+    NSTextView *editor = [self.document valueForKey:@"editor"];
+    for (NSArray *example in @[
+        @[@"> 中文> ", @4, @"> 中文\n> "],
+        @[@"> 中文> 右侧", @4, @"> 中文\n> 右侧"],
+        @[@"> > foo", @7, @"> > foo\n> > "],
+        @[@"前文\n> 内容\n后文", @7, @"前文\n> 内容\n> \n后文"],
+        @[@"> foo", @0, @"\n> foo"],
+        @[@"    代码", @6, @"    代码\n    "],
+        @[@"  abcd", @4, @"  ab\n  cd"],
+        @[@"ab", @2, @"ab  ", @"tab"],
+    ])
+    {
+        editor.string = example[0];
+        editor.selectedRange = NSMakeRange([example[1] unsignedIntegerValue], 0);
+        [editor breakUndoCoalescing];
+        [editor doCommandBySelector:example.count == 4 ? @selector(insertTab:) : @selector(insertNewline:)];
+        XCTAssertEqualObjects(editor.string, example[2], @"%@", example);
+        [editor breakUndoCoalescing];
+        XCTAssertTrue(editor.undoManager.canUndo);
+        [editor.undoManager undo];
+        XCTAssertEqualObjects(editor.string, example[0], @"%@", example);
+    }
 }
 
 - (void)testReturnAndUndoInDocumentEditor

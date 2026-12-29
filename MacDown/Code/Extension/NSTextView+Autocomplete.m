@@ -51,7 +51,7 @@ static const unichar kMPMarkupCharacters[] = {
 
 static NSString * const kMPListLineHeadPattern =
     @"^([ \\t]*)([-+*]|([0-9]+)\\.)([ \\t]+)(\\[[ xX]\\](?:[ \\t]+|$))?";
-static NSString * const kMPBlockquoteLinePattern = @"^((?:\\> ?)+).*$";
+static NSString * const kMPBlockquoteLinePattern = @"^(?:> ?)+";
 
 
 @implementation NSTextView (Autocomplete)
@@ -93,7 +93,7 @@ static NSString * const kMPBlockquoteLinePattern = @"^((?:\\> ?)+).*$";
     NSUInteger offset = (currentLocation - p - 1) % 4;
     if (offset)
         spaces = [spaces substringFromIndex:offset];
-    [self insertText:spaces];
+    [self insertText:spaces replacementRange:NSMakeRange(NSNotFound, 0)];
 }
 
 - (BOOL)completeMatchingCharactersForTextInRange:(NSRange)range
@@ -562,42 +562,23 @@ static NSString * const kMPBlockquoteLinePattern = @"^((?:\\> ?)+).*$";
 
 - (BOOL)completeNextBlockquoteLine
 {
-    NSRange selectedRange = self.selectedRange;
+    NSRange selection = self.selectedRange;
     NSString *content = self.string;
-    NSUInteger contentLength = content.length;
-    if (selectedRange.length || !contentLength)
+    if (selection.length || !selection.location)
         return NO;
 
-    NSRange lineRange = [content lineRangeForRange:selectedRange];
-    NSString *line = [content substringWithRange:lineRange];
-
-    NSRegularExpressionOptions options = NSRegularExpressionAnchorsMatchLines;
-    NSRegularExpression *regex =
-        [[NSRegularExpression alloc] initWithPattern:kMPBlockquoteLinePattern
-                                             options:options error:NULL];
-    NSTextCheckingResult *result =
-        [regex firstMatchInString:line options:0
-                            range:NSMakeRange(0, lineRange.length)];
-    if (!result || result.range.location == NSNotFound)
+    NSRange line = [content lineRangeForRange:selection];
+    NSRange markers = [content rangeOfString:kMPBlockquoteLinePattern
+                                    options:NSRegularExpressionSearch range:line];
+    if (!markers.length || selection.location < NSMaxRange(markers))
         return NO;
 
-    [self insertNewline:self];
-
-    NSRange markersRange = [result rangeAtIndex:1];
-    NSString *markers = [line substringWithRange:markersRange];
-    NSUInteger nextLineStart = selectedRange.location + 1;
-
-    // Has identical markers. Accept this.
-    NSRange nextMarkersRange = NSMakeRange(nextLineStart, markersRange.length);
-    if (contentLength > nextLineStart + markersRange.length)
-    {
-        NSString *nextMarkers = [content substringWithRange:nextMarkersRange];
-        if ([nextMarkers isEqualToString:markers])
-            return YES;
-    }
-
-    // Insert completion.
-    [self insertText:markers];
+    // 在修改文本前检查右侧，避免在已有引用符号前重复插入。
+    NSString *prefix = [content substringWithRange:markers];
+    NSRange rest = NSMakeRange(selection.location, NSMaxRange(line) - selection.location);
+    NSString *completion = [[content substringWithRange:rest] hasPrefix:prefix]
+        ? @"\n" : [@"\n" stringByAppendingString:prefix];
+    [self insertText:completion replacementRange:selection];
     return YES;
 }
 
@@ -614,9 +595,8 @@ static NSString * const kMPBlockquoteLinePattern = @"^((?:\\> ?)+).*$";
     if (end <= start)
         return NO;
 
-    [self insertNewline:self];
-    NSRange indentRange = NSMakeRange(start, end - start);
-    [self insertText:[content substringWithRange:indentRange]];
+    NSString *indent = [content substringWithRange:NSMakeRange(start, end - start)];
+    [self insertText:[@"\n" stringByAppendingString:indent] replacementRange:selectedRange];
     return YES;
 }
 
