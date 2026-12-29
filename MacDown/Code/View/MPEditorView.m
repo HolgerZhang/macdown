@@ -5,8 +5,12 @@
 //  Created by Tzu-ping Chung  on 30/8.
 //  Copyright (c) 2014 Tzu-ping Chung . All rights reserved.
 //
+//  Portions Copyright (c) 2026 Roberto Bissanti.
+//
 
 #import "MPEditorView.h"
+#import <ImageIO/ImageIO.h>
+#import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 
 
 NS_INLINE BOOL MPAreRectsEqual(NSRect r1, NSRect r2)
@@ -21,6 +25,7 @@ NS_INLINE BOOL MPAreRectsEqual(NSRect r1, NSRect r2)
 
 @property NSRect contentRect;
 @property CGFloat trailingHeight;
+@property BOOL performingFileDrop;
 
 @end
 
@@ -39,56 +44,121 @@ NS_INLINE BOOL MPAreRectsEqual(NSRect r1, NSRect r2)
     }
 }
 
-- (void)awakeFromNib {
-    [self registerForDraggedTypes:[NSArray arrayWithObjects: NSDragPboard, nil]];
-    [super awakeFromNib];
+- (NSArray<NSPasteboardType> *)acceptableDragTypes
+{
+    return [@[NSPasteboardTypeFileURL] arrayByAddingObjectsFromArray:super.acceptableDragTypes];
 }
 
-- (NSDragOperation)draggingEntered:(id <NSDraggingInfo>)sender {
-    NSPasteboard *pboard;
-    NSDragOperation sourceDragMask;
-    
-    sourceDragMask = [sender draggingSourceOperationMask];
-    pboard = [sender draggingPasteboard];
-    
-    if ([pboard canReadItemWithDataConformingToTypes:[NSArray arrayWithObjects:@"public.jpeg", nil]]) {
-        if (sourceDragMask & NSDragOperationLink) {
-            return NSDragOperationLink;
-        } else if (sourceDragMask & NSDragOperationCopy) {
-            return NSDragOperationCopy;
+- (NSArray<NSPasteboardType> *)readablePasteboardTypes
+{
+    NSArray *types = super.readablePasteboardTypes;
+    return self.performingFileDrop
+        ? [@[NSPasteboardTypeFileURL] arrayByAddingObjectsFromArray:types] : types;
+}
+
+static NSDictionary *MPImageFileReadingOptions(void)
+{
+    return @{
+        NSPasteboardURLReadingFileURLsOnlyKey: @YES,
+        NSPasteboardURLReadingContentsConformToTypesKey: @[UTTypeImage.identifier],
+    };
+}
+
+- (NSDragOperation)dragOperationForDraggingInfo:(id<NSDraggingInfo>)sender
+                                          type:(NSPasteboardType)type
+{
+    // 让 NSTextView 负责光标定位和普通文本拖动。
+    NSDragOperation operation = [super dragOperationForDraggingInfo:sender type:type];
+    if (![type isEqualToString:NSPasteboardTypeFileURL])
+        return operation;
+    if (!self.editable || ![sender.draggingPasteboard canReadObjectForClasses:@[NSURL.class]
+                                                                      options:MPImageFileReadingOptions()])
+        return NSDragOperationNone;
+    NSDragOperation mask = sender.draggingSourceOperationMask;
+    return (mask & NSDragOperationCopy) ? NSDragOperationCopy : (mask & NSDragOperationLink);
+}
+
+static NSString *MPDroppedImageReference(NSURL *url, NSURL *folder)
+{
+    NSNumber *regular = nil;
+    if (![url getResourceValue:&regular forKey:NSURLIsRegularFileKey error:NULL] || !regular.boolValue)
+        return nil;
+
+    // 文档目录中使用可搬移的相对路径，无需把原图写入 Markdown。
+    if (folder.isFileURL)
+    {
+        NSString *prefix = [folder.URLByResolvingSymlinksInPath.path stringByAppendingString:@"/"];
+        NSString *path = url.URLByResolvingSymlinksInPath.path;
+        NSRange base = [path rangeOfString:prefix options:NSAnchoredSearch];
+        if (base.location != NSNotFound)
+        {
+            NSMutableCharacterSet *allowed = [NSCharacterSet.URLPathAllowedCharacterSet mutableCopy];
+            [allowed removeCharactersInString:@"():%"];
+            return [[path substringFromIndex:NSMaxRange(base)]
+                stringByAddingPercentEncodingWithAllowedCharacters:allowed];
         }
     }
-    
-    return NSDragOperationNone;
+
+    // 未保存或目录外的图片保留原有内嵌方式。只处理本次拖入的图片，
+    // 按文件内容确定格式，不向网页添加读取本地文件的接口。
+    NSData *data = [NSData dataWithContentsOfURL:url options:NSDataReadingMappedIfSafe error:NULL];
+    if (!data.length)
+        return nil;
+    CGImageSourceRef source = CGImageSourceCreateWithData((__bridge CFDataRef)data, NULL);
+    if (!source)
+        return nil;
+    NSString *identifier = (__bridge NSString *)CGImageSourceGetType(source);
+    UTType *type = identifier ? [UTType typeWithIdentifier:identifier] : nil;
+    BOOL valid = CGImageSourceGetCount(source) && [type conformsToType:UTTypeImage];
+    CFRelease(source);
+    NSString *mime = type.preferredMIMEType;
+    if (!valid || !mime.length)
+        return nil;
+    return [NSString stringWithFormat:@"data:%@;base64,%@", mime,
+            [data base64EncodedStringWithOptions:0]];
 }
 
-- (BOOL)performDragOperation:(id <NSDraggingInfo>)sender {
-    NSPasteboard *pboard;
-    NSDragOperation sourceDragMask;
-    
-    sourceDragMask = [sender draggingSourceOperationMask];
-    pboard = [sender draggingPasteboard];
-    
-    if ( [[pboard types] containsObject:NSFilenamesPboardType] ) {
-        NSArray *files = [pboard propertyListForType:NSFilenamesPboardType];
-        
-        /* Load data of file. */
-        NSError *error;
-        NSData *fileData = [NSData dataWithContentsOfFile: files[0]
-                                                  options: NSMappedRead
-                                                    error: &error];
-        if (!error) {
-            // convert to base64 representation
-            NSString *dataString = [fileData base64Encoding];
-            
-            // insert into text.
-            NSInteger insertionPoint = [[[self selectedRanges] objectAtIndex:0] rangeValue].location;
-            [self setString:[NSString stringWithFormat:@"%@![](data:image/jpeg;base64,%@)%@", [[self string] substringToIndex:insertionPoint], dataString, [[self string] substringFromIndex:insertionPoint]]];
-            [self didChangeText];
-        } else {
+- (BOOL)performDragOperation:(id<NSDraggingInfo>)sender
+{
+    // 只在这次拖放中优先读文件 URL，普通粘贴保留系统原有的类型顺序。
+    self.performingFileDrop = YES;
+    @try
+    {
+        return [super performDragOperation:sender];
+    }
+    @finally
+    {
+        self.performingFileDrop = NO;
+    }
+}
+
+- (BOOL)readSelectionFromPasteboard:(NSPasteboard *)board type:(NSPasteboardType)type
+{
+    if (!self.performingFileDrop || ![type isEqualToString:NSPasteboardTypeFileURL])
+        return [super readSelectionFromPasteboard:board type:type];
+    return [self insertDroppedImagesFromPasteboard:board];
+}
+
+- (BOOL)insertDroppedImagesFromPasteboard:(NSPasteboard *)board
+{
+    if (!self.editable)
+        return NO;
+    NSArray<NSURL *> *urls = [board readObjectsForClasses:@[NSURL.class]
+                                                   options:MPImageFileReadingOptions()];
+    if (!urls.count || urls.count != board.pasteboardItems.count)
+        return NO;
+
+    NSDocument *document = self.window.windowController.document;
+    NSURL *folder = document.fileURL.URLByDeletingLastPathComponent;
+    NSMutableArray<NSString *> *images = [NSMutableArray arrayWithCapacity:urls.count];
+    for (NSURL *url in urls)
+    {
+        NSString *reference = MPDroppedImageReference(url, folder);
+        if (!reference)
             return NO;
-        }
+        [images addObject:[NSString stringWithFormat:@"![](%@)", reference]];
     }
+    [self insertText:[images componentsJoinedByString:@"\n"] replacementRange:self.selectedRange];
     return YES;
 }
 

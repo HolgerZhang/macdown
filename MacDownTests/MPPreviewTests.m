@@ -2,10 +2,33 @@
 #import <WebKit/WebKit.h>
 #import <PDFKit/PDFKit.h>
 #import "MPDocument.h"
+#import "MPEditorView.h"
 #import "MPDocumentSplitView.h"
 #import "MPPreferences.h"
 #import "MPRenderer.h"
 #import "MPUtilities.h"
+
+// 测试提供拖动位置和独立的粘贴板，类型选择、插入点和撤销由 AppKit 处理。
+@interface MPTestImageDrag : NSObject
+@property (strong) NSPasteboard *draggingPasteboard;
+@property (weak) NSWindow *draggingDestinationWindow;
+@property NSPoint draggingLocation;
+@property NSInteger numberOfValidItemsForDrop;
+@property BOOL animatesToDestination;
+@property NSDraggingFormation draggingFormation;
+@end
+
+@implementation MPTestImageDrag
+- (id)draggingSource { return nil; }
+- (NSPoint)draggedImageLocation { return self.draggingLocation; }
+- (NSImage *)draggedImage { return nil; }
+- (NSDragOperation)draggingSourceOperationMask { return NSDragOperationCopy; }
+- (NSInteger)draggingSequenceNumber { return 1; }
+@end
+
+@interface MPEditorView (MPImageDropTesting)
+- (BOOL)insertDroppedImagesFromPasteboard:(NSPasteboard *)board;
+@end
 
 @interface MPDocument (MPPreviewTesting)
 - (IBAction)togglePreviewPane:(id)sender;
@@ -79,6 +102,20 @@
 {
     XCTAssertTrue([self.document readFromData:[markdown dataUsingEncoding:NSUTF8StringEncoding]
                                        ofType:self.document.fileType error:NULL]);
+    [self loadDocumentWindow];
+}
+
+- (void)openMarkdown:(NSString *)markdown atURL:(NSURL *)url
+{
+    XCTAssertTrue([markdown writeToURL:url atomically:YES encoding:NSUTF8StringEncoding error:NULL]);
+    self.document = [[MPDocument alloc] initWithContentsOfURL:url
+        ofType:@"net.daringfireball.markdown" error:NULL];
+    XCTAssertNotNil(self.document);
+    [self loadDocumentWindow];
+}
+
+- (void)loadDocumentWindow
+{
     [self.document makeWindowControllers];
     XCTAssertNotNil(self.document.windowControllers.firstObject.window);
     // 每个用例从相同布局开始，不读写用户保存的分栏比例。
@@ -541,6 +578,141 @@
     XCTAssertTrue([self.document canOpenPreviewURL:[NSURL URLWithString:@"https://example.com/"]]);
     XCTAssertFalse([self.document canOpenPreviewURL:NSBundle.mainBundle.bundleURL]);
     XCTAssertFalse([self.document canOpenPreviewURL:NSBundle.mainBundle.executableURL]);
+}
+
+- (BOOL)insertImageURLs:(NSArray<NSURL *> *)urls
+{
+    MPEditorView *editor = [self.document valueForKey:@"editor"];
+    NSPasteboard *board = [NSPasteboard pasteboardWithUniqueName];
+    @try
+    {
+        XCTAssertTrue([board writeObjects:urls]);
+        return [editor insertDroppedImagesFromPasteboard:board];
+    }
+    @finally
+    {
+        [board releaseGlobally];
+    }
+}
+
+- (void)testAppKitDropUsesDropLocationAndRestoresPasteTypes
+{
+    NSURL *image = [self.directory URLByAppendingPathComponent:@"photo.png"];
+    XCTAssertTrue([self.png writeToURL:image atomically:YES]);
+    [self openMarkdown:@"Drop:" atURL:[self.directory URLByAppendingPathComponent:@"main.md"]];
+    NSTextView *editor = [self.document valueForKey:@"editor"];
+    editor.selectedRange = NSMakeRange(0, 0);
+    NSArray *originalTypes = editor.readablePasteboardTypes;
+    NSPasteboard *board = [NSPasteboard pasteboardWithUniqueName];
+    @try
+    {
+        XCTAssertTrue([board writeObjects:@[image]]);
+        [editor.layoutManager ensureLayoutForTextContainer:editor.textContainer];
+        NSRect text = [editor.layoutManager boundingRectForGlyphRange:NSMakeRange(0, 5)
+                                                     inTextContainer:editor.textContainer];
+        NSPoint end = NSMakePoint(NSMaxX(text) + editor.textContainerOrigin.x + 8,
+                                 NSMidY(text) + editor.textContainerOrigin.y);
+        XCTAssertEqual([editor characterIndexForInsertionAtPoint:end], 5u);
+        MPTestImageDrag *drag = [MPTestImageDrag new];
+        drag.draggingPasteboard = board;
+        drag.draggingDestinationWindow = editor.window;
+        drag.draggingLocation = [editor convertPoint:end toView:nil];
+        XCTAssertEqual([editor draggingEntered:(id)drag], NSDragOperationCopy);
+        XCTAssertEqual([editor draggingUpdated:(id)drag], NSDragOperationCopy);
+        XCTAssertTrue([editor prepareForDragOperation:(id)drag]);
+        XCTAssertTrue([editor performDragOperation:(id)drag]);
+        [editor concludeDragOperation:(id)drag];
+        XCTAssertEqualObjects(editor.readablePasteboardTypes, originalTypes);
+        XCTAssertEqualObjects(editor.string, @"Drop:![](photo.png)");
+        [editor breakUndoCoalescing];
+        [editor.undoManager undo];
+        XCTAssertEqualObjects(editor.string, @"Drop:");
+    }
+    @finally
+    {
+        [board releaseGlobally];
+    }
+}
+
+- (void)testDropImagesUsesRelativePathsWithOneUndo
+{
+    NSURL *images = [self.directory URLByAppendingPathComponent:@"图片" isDirectory:YES];
+    XCTAssertTrue([NSFileManager.defaultManager createDirectoryAtURL:images
+        withIntermediateDirectories:NO attributes:nil error:NULL]);
+    NSURL *first = [images URLByAppendingPathComponent:@"p 1(原图)#%?.png"];
+    NSURL *second = [self.directory URLByAppendingPathComponent:@"second.png"];
+    XCTAssertTrue([self.png writeToURL:first atomically:YES]);
+    XCTAssertTrue([self.png writeToURL:second atomically:YES]);
+    [self openMarkdown:@"原文\n\n选区\n\n结尾"
+                 atURL:[self.directory URLByAppendingPathComponent:@"main.md"]];
+    NSTextView *editor = [self.document valueForKey:@"editor"];
+    XCTAssertTrue([editor.acceptableDragTypes containsObject:NSPasteboardTypeFileURL]);
+    XCTAssertTrue([editor.registeredDraggedTypes containsObject:NSPasteboardTypeFileURL]);
+    editor.selectedRange = [editor.string rangeOfString:@"选区"];
+    XCTAssertTrue(([self insertImageURLs:@[first, second]]));
+    XCTAssertEqualObjects(editor.string,
+        @"原文\n\n![](%E5%9B%BE%E7%89%87/p%201%28%E5%8E%9F%E5%9B%BE%29%23%25%3F.png)\n"
+        @"![](second.png)\n\n结尾");
+    [self waitUntil:^BOOL{
+        return [self.document.html containsString:@"second.png"] &&
+            [[self.document valueForKey:@"isPreviewReady"] boolValue];
+    }];
+    XCTAssertEqualObjects([self evaluate:@"Array.from(document.images, i=>i.naturalWidth)"], (@[@1, @1]));
+    [editor breakUndoCoalescing];
+    XCTAssertTrue(editor.undoManager.canUndo);
+    [editor.undoManager undo];
+    XCTAssertEqualObjects(editor.string, @"原文\n\n选区\n\n结尾");
+}
+
+- (void)testDropExternalImageUsesItsActualFormat
+{
+    NSURL *first = [self.directory URLByAppendingPathComponent:@"outside.jpg"];
+    XCTAssertTrue([self.png writeToURL:first atomically:YES]);
+    [self openMarkdown:@"test"];
+    NSTextView *editor = [self.document valueForKey:@"editor"];
+    editor.selectedRange = NSMakeRange(4, 0);
+    XCTAssertTrue([self insertImageURLs:@[first]]);
+    NSString *link = [NSString stringWithFormat:@"![](data:image/png;base64,%@)",
+                      [self.png base64EncodedStringWithOptions:0]];
+    XCTAssertEqualObjects(editor.string, [@"test" stringByAppendingString:link]);
+    [self waitUntil:^BOOL{
+        return [self.document.html containsString:@"data:image/png"] &&
+            [[self.document valueForKey:@"isPreviewReady"] boolValue];
+    }];
+    XCTAssertEqualObjects([self evaluate:@"document.images[0].naturalWidth"], @1);
+    NSURL *notes = [self.directory URLByAppendingPathComponent:@"notes" isDirectory:YES];
+    XCTAssertTrue([NSFileManager.defaultManager createDirectoryAtURL:notes
+        withIntermediateDirectories:NO attributes:nil error:NULL]);
+    [self.document close];
+    [self openMarkdown:@"test" atURL:[notes URLByAppendingPathComponent:@"main.md"]];
+    editor = [self.document valueForKey:@"editor"];
+    editor.selectedRange = NSMakeRange(0, editor.string.length);
+    XCTAssertTrue([self insertImageURLs:@[first]]);
+    XCTAssertEqualObjects(editor.string, link);
+    XCTAssertFalse([editor.string containsString:self.directory.path]);
+    [editor breakUndoCoalescing];
+    [editor.undoManager undo];
+    XCTAssertEqualObjects(editor.string, @"test");
+}
+
+- (void)testDropRejectsNonImagesAndReadOnlyEditorWithoutPartialEdits
+{
+    [self openMarkdown:@"原文"];
+    NSURL *bad = [self.directory URLByAppendingPathComponent:@"invalid.png"];
+    NSURL *valid = [self.directory URLByAppendingPathComponent:@"valid.png"];
+    NSURL *text = [self.directory URLByAppendingPathComponent:@"test.txt"];
+    XCTAssertTrue([self.png writeToURL:valid atomically:YES]);
+    for (NSURL *url in @[bad, text])
+        XCTAssertTrue([@"plain" writeToURL:url atomically:YES encoding:NSUTF8StringEncoding error:NULL]);
+    NSTextView *editor = [self.document valueForKey:@"editor"];
+    editor.selectedRange = NSMakeRange(0, 2);
+    XCTAssertFalse(([self insertImageURLs:@[valid, bad]]));
+    XCTAssertFalse([self insertImageURLs:@[text]]);
+    XCTAssertFalse(([self insertImageURLs:@[valid, text]]));
+    XCTAssertFalse([self insertImageURLs:@[[self.directory URLByAppendingPathComponent:@"missing.png"]]]);
+    editor.editable = NO;
+    XCTAssertFalse([self insertImageURLs:@[valid]]);
+    XCTAssertEqualObjects(editor.string, @"原文");
 }
 
 - (void)testRelativeImageInReadOnlyDirectory
