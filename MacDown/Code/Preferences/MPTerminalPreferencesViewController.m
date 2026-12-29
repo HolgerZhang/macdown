@@ -7,7 +7,8 @@
 //
 
 #import "MPGlobals.h"
-#import "MPHomebrewSubprocessController.h"
+#import <errno.h>
+#import <unistd.h>
 #import "MPPreferences.h"
 #import "MPTerminalPreferencesViewController.h"
 #import "MPUtilities.h"
@@ -51,12 +52,14 @@ NS_INLINE NSColor *MPGetInstallationIndicatorColor(BOOL installed)
 - (void)setShellUtilityURL:(NSURL *)url
 {
     _shellUtilityURL = url;
+    BOOL managed = url && [self ownsShellUtilityLink:url];
+    self.installUninstallButton.enabled = !url || managed;
     if (url)
     {
-        self.supportIndicator.textColor = MPGetInstallationIndicatorColor(YES);
-        self.supportTextField.stringValue = NSLocalizedString(
-            @"Shell utility installed",
-            @"Label stating that shell utility has been installed");
+        self.supportIndicator.textColor = MPGetInstallationIndicatorColor(managed);
+        self.supportTextField.stringValue = managed
+            ? NSLocalizedString(@"Shell utility installed", @"Shell utility status")
+            : NSLocalizedString(@"Command path in use", @"Shell utility status");
         self.locationTextField.stringValue = url.path;
         self.locationTextField.font =
             [NSFont fontWithName:@"Menlo"
@@ -98,6 +101,7 @@ NS_INLINE NSColor *MPGetInstallationIndicatorColor(BOOL installed)
 
 - (void)viewWillAppear
 {
+    [super viewWillAppear];
     [self lookForShellUtility];
 }
 
@@ -120,55 +124,70 @@ NS_INLINE NSColor *MPGetInstallationIndicatorColor(BOOL installed)
 
 #pragma mark - Private methods
 
-/**
- * Searches for the the macdown shell utility and invokes foundShellUtilityAtURL: if found.
- */
+- (NSURL *)bundledShellUtility
+{
+    return [NSBundle.mainBundle.sharedSupportURL URLByAppendingPathComponent:@"bin/macdown"];
+}
+
+- (NSArray<NSURL *> *)shellUtilityLocations
+{
+    // 沿用原安装位置，并识别 Apple Silicon 上的 Homebrew 目录。
+    NSURL *local = [NSURL fileURLWithPath:MPCommandInstallationPath];
+    NSURL *homebrew = [NSURL fileURLWithPath:@"/opt/homebrew/bin/macdown"];
+    if ([NSFileManager.defaultManager isExecutableFileAtPath:@"/opt/homebrew/bin/brew"])
+        return @[homebrew, local];
+    return @[local, homebrew];
+}
+
+- (BOOL)ownsShellUtilityLink:(NSURL *)url
+{
+    NSString *destination = [NSFileManager.defaultManager
+        destinationOfSymbolicLinkAtPath:url.path error:NULL];
+    if (!destination.length)
+        return NO;
+    NSURL *target = [NSURL fileURLWithPath:destination relativeToURL:url.URLByDeletingLastPathComponent];
+    return [target.URLByStandardizingPath.path isEqualToString:self.bundledShellUtility.URLByStandardizingPath.path];
+}
+
 - (void)lookForShellUtility
 {
-    __weak MPTerminalPreferencesViewController *weakSelf = self;
-    MPDetectHomebrewPrefixWithCompletionhandler(^(NSString *output) {
-        NSString *macdownPath = MPCommandInstallationPath;
-        if (output)
+    NSURL *occupied = nil;
+    for (NSURL *candidate in self.shellUtilityLocations)
+    {
+        if ([self ownsShellUtilityLink:candidate])
         {
-            NSCharacterSet *padding =
-                [NSCharacterSet whitespaceAndNewlineCharacterSet];
-            NSString *prefix = [output stringByTrimmingCharactersInSet:padding];
-            macdownPath =
-                [prefix stringByAppendingPathComponent:@"bin/macdown"];
+            self.shellUtilityURL = candidate;
+            return;
         }
-
-        if ([[NSFileManager defaultManager] fileExistsAtPath:macdownPath])
-            weakSelf.shellUtilityURL = [NSURL fileURLWithPath:macdownPath];
-    });
+        if (!occupied && [NSFileManager.defaultManager attributesOfItemAtPath:candidate.path error:NULL])
+            occupied = candidate;
+    }
+    self.shellUtilityURL = occupied;
 }
 
 - (void)installShellUtility
 {
-    // URL for macdown utility in .app bundle
-    NSURL *sharedSupportURL = [NSBundle mainBundle].sharedSupportURL;
-    NSString *utilityBundlePath =
-        [sharedSupportURL URLByAppendingPathComponent:@"bin/macdown"].path;
-
-    NSFileManager *fm = [NSFileManager defaultManager];
-    if ([fm fileExistsAtPath:utilityBundlePath])
-    {
-        BOOL ok = [fm createSymbolicLinkAtPath:MPCommandInstallationPath
-                           withDestinationPath:utilityBundlePath error:NULL];
-        if (ok)
-            [self lookForShellUtility];
-        // TODO: Handle install failure.
-    }
+    NSFileManager *files = NSFileManager.defaultManager;
+    NSError *error = nil;
+    NSURL *target = self.bundledShellUtility;
+    if (![target checkResourceIsReachableAndReturnError:&error] ||
+        ![files createSymbolicLinkAtURL:self.shellUtilityLocations.firstObject
+                     withDestinationURL:target error:&error])
+        [self presentError:error];
+    [self lookForShellUtility];
 }
 
 - (void)uninstallShellUtility
 {
     NSURL *url = self.shellUtilityURL;
-    if (!url)
-        return;
-    BOOL ok = [[NSFileManager defaultManager] removeItemAtURL:url error:NULL];
-    if (ok)
-        self.shellUtilityURL = nil;
-    // TODO: Handle removal failure.
+    // 面板打开后路径可能变化。只移除仍指向当前应用的链接，不递归删除。
+    if (url && [self ownsShellUtilityLink:url] && unlink(url.fileSystemRepresentation) != 0)
+    {
+        NSError *error = [NSError errorWithDomain:NSPOSIXErrorDomain code:errno
+                                         userInfo:@{NSFilePathErrorKey: url.path}];
+        [self presentError:error];
+    }
+    [self lookForShellUtility];
 }
 
 /**

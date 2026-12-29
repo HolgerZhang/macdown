@@ -19,3 +19,6 @@
 
 /* preview navigation */
 "MacDown can only create files inside the current document’s folder." = "MacDown can only create files inside the current document’s folder.";
+
+/* Shell utility status */
+"Command path in use" = "Command path in use";

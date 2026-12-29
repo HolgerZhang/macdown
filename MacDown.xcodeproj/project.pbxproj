@@ -52,7 +52,6 @@
 		1F8A835E1953454F00B6BF69 /* HGMarkdownHighlightingStyle.m in Sources */ = {isa = PBXBuildFile; fileRef = 1F8A835A1953454F00B6BF69 /* HGMarkdownHighlightingStyle.m */; };
 		1F8A83621953461800B6BF69 /* pmh_parser.c in Sources */ = {isa = PBXBuildFile; fileRef = 1F8A83611953461800B6BF69 /* pmh_parser.c */; settings = {COMPILER_FLAGS = "-Wno-conversion"; }; };
 		1F8A8364195346B200B6BF69 /* pmh_styleparser.c in Sources */ = {isa = PBXBuildFile; fileRef = 1F8A8363195346B200B6BF69 /* pmh_styleparser.c */; settings = {COMPILER_FLAGS = "-Wno-conversion"; }; };
-		1F96BD801E584A03005E0456 /* MPHomebrewSubprocessController.m in Sources */ = {isa = PBXBuildFile; fileRef = 1F96BD7F1E584A03005E0456 /* MPHomebrewSubprocessController.m */; };
 		1F9A14EC194EEE9900D1C6A9 /* MPExportPanelAccessoryViewController.m in Sources */ = {isa = PBXBuildFile; fileRef = 1F9A14E9194EEE9900D1C6A9 /* MPExportPanelAccessoryViewController.m */; };
 		1F9A14ED194EEE9900D1C6A9 /* MPMainController.m in Sources */ = {isa = PBXBuildFile; fileRef = 1F9A14EB194EEE9900D1C6A9 /* MPMainController.m */; };
 		1F9A14EF194EEEDD00D1C6A9 /* Styles in Resources */ = {isa = PBXBuildFile; fileRef = 1F9A14EE194EEEDD00D1C6A9 /* Styles */; };
@@ -77,6 +76,7 @@
 		1FF1420219A8987500CF8A6A /* JavaScriptCore.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 1FF1420119A8987500CF8A6A /* JavaScriptCore.framework */; };
 		1FF1420419A8A24800CF8A6A /* MPUtilityTests.m in Sources */ = {isa = PBXBuildFile; fileRef = 1FF1420319A8A24800CF8A6A /* MPUtilityTests.m */; };
 		712C133B27200011010BF6A1 /* MPToolbarControllerTests.m in Sources */ = {isa = PBXBuildFile; fileRef = 712C133A27200011010BF6A1 /* MPToolbarControllerTests.m */; };
+		64AD3A18AEF442899337E27A /* MPTerminalPreferencesTests.m in Sources */ = {isa = PBXBuildFile; fileRef = D635F6BBBCB04F0F8C575B90 /* MPTerminalPreferencesTests.m */; };
 		0C0D49FE5DDA401993784E97 /* MPPreviewTests.m in Sources */ = {isa = PBXBuildFile; fileRef = CDCB642E13E041069B6241CF /* MPPreviewTests.m */; };
 		9F14840FFE884586833199A3 /* MPRecentDocumentTests.m in Sources */ = {isa = PBXBuildFile; fileRef = B85310A5438C4BE8B309326F /* MPRecentDocumentTests.m */; };
 		B4F9487389FF4D13886127DE /* MPListItemTests.m in Sources */ = {isa = PBXBuildFile; fileRef = 4E62E9B531A54099A2481C2F /* MPListItemTests.m */; };
@@ -402,8 +402,6 @@
 		1F90344C1EC5576E00D97F9C /* ar */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = ar; path = Localization/ar.lproj/InfoPlist.strings; sourceTree = "<group>"; };
 		1F90344D1EC5576E00D97F9C /* ar */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = ar; path = Localization/ar.lproj/Localizable.strings; sourceTree = "<group>"; };
 		1F90344E1EC5576E00D97F9C /* ar */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = ar; path = ar.lproj/InfoPlist.strings; sourceTree = "<group>"; };
-		1F96BD7E1E584A03005E0456 /* MPHomebrewSubprocessController.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = MPHomebrewSubprocessController.h; sourceTree = "<group>"; };
-		1F96BD7F1E584A03005E0456 /* MPHomebrewSubprocessController.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = MPHomebrewSubprocessController.m; sourceTree = "<group>"; };
 		1F9A14E8194EEE9900D1C6A9 /* MPExportPanelAccessoryViewController.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = MPExportPanelAccessoryViewController.h; path = Code/Application/MPExportPanelAccessoryViewController.h; sourceTree = "<group>"; };
 		1F9A14E9194EEE9900D1C6A9 /* MPExportPanelAccessoryViewController.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; name = MPExportPanelAccessoryViewController.m; path = Code/Application/MPExportPanelAccessoryViewController.m; sourceTree = "<group>"; };
 		1F9A14EA194EEE9900D1C6A9 /* MPMainController.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = MPMainController.h; path = Code/Application/MPMainController.h; sourceTree = "<group>"; };
@@ -497,6 +495,7 @@
 		1FF1420119A8987500CF8A6A /* JavaScriptCore.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = JavaScriptCore.framework; path = Platforms/MacOSX.platform/Developer/SDKs/MacOSX10.8.sdk/System/Library/Frameworks/JavaScriptCore.framework; sourceTree = DEVELOPER_DIR; };
 		1FF1420319A8A24800CF8A6A /* MPUtilityTests.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = MPUtilityTests.m; sourceTree = "<group>"; };
 		712C133A27200011010BF6A1 /* MPToolbarControllerTests.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = MPToolbarControllerTests.m; sourceTree = "<group>"; };
+		D635F6BBBCB04F0F8C575B90 /* MPTerminalPreferencesTests.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = MPTerminalPreferencesTests.m; sourceTree = "<group>"; };
 		CDCB642E13E041069B6241CF /* MPPreviewTests.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = MPPreviewTests.m; sourceTree = "<group>"; };
 		B85310A5438C4BE8B309326F /* MPRecentDocumentTests.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = MPRecentDocumentTests.m; sourceTree = "<group>"; };
 		4E62E9B531A54099A2481C2F /* MPListItemTests.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = MPListItemTests.m; sourceTree = "<group>"; };
@@ -641,8 +640,6 @@
 			children = (
 				1F70CCD81978F03E00703429 /* MPAutosaving.h */,
 				1F847BC31DCC9DA800A47385 /* MPGlobals.h */,
-				1F96BD7E1E584A03005E0456 /* MPHomebrewSubprocessController.h */,
-				1F96BD7F1E584A03005E0456 /* MPHomebrewSubprocessController.m */,
 				1F5A370E1C868EC0006E63E7 /* MPPlugIn.h */,
 				1F5A370F1C868EC0006E63E7 /* MPPlugIn.m */,
 				1F0D9D63194AC7CF008E1856 /* MPUtilities.h */,
@@ -892,6 +889,7 @@
 			children = (
 				1FF1420319A8A24800CF8A6A /* MPUtilityTests.m */,
 				712C133A27200011010BF6A1 /* MPToolbarControllerTests.m */,
+				D635F6BBBCB04F0F8C575B90 /* MPTerminalPreferencesTests.m */,
 				CDCB642E13E041069B6241CF /* MPPreviewTests.m */,
 				B85310A5438C4BE8B309326F /* MPRecentDocumentTests.m */,
 				4E62E9B531A54099A2481C2F /* MPListItemTests.m */,
@@ -1427,7 +1425,6 @@
 				4EBBD4CB194CA36500BB3C88 /* MPMarkdownHTML.m in Sources */,
 				1F8A8364195346B200B6BF69 /* pmh_styleparser.c in Sources */,
 				1F0D9D93194AC852008E1856 /* MPDocument.m in Sources */,
-				1F96BD801E584A03005E0456 /* MPHomebrewSubprocessController.m in Sources */,
 				1F0D9D76194AC7F7008E1856 /* MPEditorPreferencesViewController.m in Sources */,
 				1F8A83621953461800B6BF69 /* pmh_parser.c in Sources */,
 				1F8A835D1953454F00B6BF69 /* HGMarkdownHighlighter.m in Sources */,
@@ -1442,6 +1439,7 @@
 				1F51C9A5194565050015A96F /* MPPreferencesTests.m in Sources */,
 				1FF1420419A8A24800CF8A6A /* MPUtilityTests.m in Sources */,
 				712C133B27200011010BF6A1 /* MPToolbarControllerTests.m in Sources */,
+				64AD3A18AEF442899337E27A /* MPTerminalPreferencesTests.m in Sources */,
 				0C0D49FE5DDA401993784E97 /* MPPreviewTests.m in Sources */,
 				9F14840FFE884586833199A3 /* MPRecentDocumentTests.m in Sources */,
 				B4F9487389FF4D13886127DE /* MPListItemTests.m in Sources */,
