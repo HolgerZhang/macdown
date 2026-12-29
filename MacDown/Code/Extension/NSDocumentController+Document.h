@@ -13,4 +13,7 @@
 - (__kindof NSDocument *)createNewEmptyDocumentForURL:(NSURL *)url
         display:(BOOL)display error:(NSError * __autoreleasing *)error;
 
++ (BOOL)mp_shouldNoteRecentDocumentURL:(NSURL *)url;
+- (void)mp_noteNewRecentDocumentURL:(NSURL *)url;
+
 @end

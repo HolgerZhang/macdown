@@ -513,6 +513,15 @@ typedef NS_ENUM(NSUInteger, MPWordCountType) {
     return [self.editor.string dataUsingEncoding:NSUTF8StringEncoding];
 }
 
+- (BOOL)readFromURL:(NSURL *)url ofType:(NSString *)typeName error:(NSError **)outError
+{
+    if (![super readFromURL:url ofType:typeName error:outError])
+        return NO;
+    // 读取完成前 self.fileURL 可能尚未赋值。另存为由 AppKit 登记最终路径。
+    [NSDocumentController.sharedDocumentController mp_noteNewRecentDocumentURL:url];
+    return YES;
+}
+
 - (BOOL)readFromData:(NSData *)data ofType:(NSString *)typeName
                error:(NSError **)outError
 {
