@@ -18,10 +18,14 @@ target "MacDown" do
   pod 'Sparkle', '~> 2.9.0', :inhibit_warnings => false
 
   pod 'PAPreferences', '~> 0.4'
+
+  target "MacDownTests" do
+    inherit! :search_paths
+  end
 end
 
-target "MacDownTests" do
-  pod 'PAPreferences', '~> 0.4'
+target "MacDownQuickLook" do
+  pod 'hoedown', '~> 3.0.7', :inhibit_warnings => false
 end
 
 target "macdown-cmd" do

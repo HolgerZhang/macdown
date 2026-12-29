@@ -19,6 +19,10 @@ def sign_app(app, identity):
     framework = app / 'Contents/Frameworks/Sparkle.framework'
     sparkle = framework / 'Versions/B'
     cli = app / 'Contents/SharedSupport/bin/macdown'
+    extension = app / 'Contents/PlugIns/MacDownQuickLook.appex'
+    run('codesign', '--force', '--timestamp', '--options', 'runtime',
+        '--entitlements', 'MacDownQuickLook/MacDownQuickLook.entitlements',
+        '--sign', identity, extension)
     for target in (sparkle / 'XPCServices/Downloader.xpc',
                    sparkle / 'XPCServices/Installer.xpc',
                    sparkle / 'Autoupdate', sparkle / 'Updater.app',
