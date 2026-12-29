@@ -22,6 +22,7 @@ typedef NS_ENUM(NSUInteger, MPCodeBlockAccessoryType)
 @interface MPRenderer : NSObject
 
 @property (nonatomic) int rendererFlags;
+@property (readonly, copy) NSIndexSet *scrollReferenceOffsets;
 @property (weak) id<MPRendererDataSource> dataSource;
 @property (weak) id<MPRendererDelegate> delegate;
 

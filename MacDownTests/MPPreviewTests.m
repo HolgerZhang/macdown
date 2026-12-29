@@ -61,7 +61,7 @@
         @"markdownManualRender": @NO, @"editorShowWordCount": @YES,
         @"extensionFencedCode": @YES, @"htmlSyntaxHighlighting": @YES,
         @"htmlMathJax": @NO, @"htmlTaskList": @YES, @"htmlRendersTOC": @NO,
-        @"extensionFootnotes": @YES,
+        @"extensionFootnotes": @YES, @"htmlDetectFrontMatter": @YES,
         @"htmlCodeBlockAccessory": @(MPCodeBlockAccessoryNone),
         @"htmlMermaid": @NO, @"htmlGraphviz": @NO,
         @"editorSyncScrolling": @YES, @"htmlLineNumbers": @NO,
@@ -926,6 +926,151 @@
     self.document.fileURL = [folder URLByAppendingPathComponent:@"新建.md"];
     [self waitForContent:@"after move"];
     XCTAssertEqualObjects([self evaluate:@"document.images[0].naturalWidth"], @1);
+}
+
+- (void)testScrollOffsetsRespectFrontMatterAndFencedCodeSetting
+{
+    MPPreferences *prefs = MPPreferences.sharedInstance;
+    prefs.htmlDetectFrontMatter = YES;
+    [self openMarkdown:@"---\r\ntitle: 中文📒\r\n# YAML\r\n---\r\n\r\n"
+                        @"标题📒\r\n===\r\n\r\n```sh\r\n# Inside\r\n```\r\n\r\n## End"];
+    MPRenderer *renderer = [self.document valueForKey:@"renderer"];
+    NSTextView *editor = [self.document valueForKey:@"editor"];
+    NSMutableIndexSet *expected = [NSMutableIndexSet indexSet];
+    [expected addIndex:[editor.string rangeOfString:@"标题"].location];
+    [expected addIndex:[editor.string rangeOfString:@"## End"].location];
+    XCTAssertEqualObjects(renderer.scrollReferenceOffsets, expected);
+    prefs.extensionFencedCode = NO;
+    [expected addIndex:[editor.string rangeOfString:@"# Inside"].location];
+    [self waitUntil:^BOOL{
+        return [renderer.scrollReferenceOffsets isEqual:expected];
+    }];
+}
+
+- (void)testScrollReferencesIgnoreCodeAndInlineImages
+{
+    NSMutableString *source = [NSMutableString string];
+    for (int i = 0; i < 30; i++)
+    {
+        [source appendFormat:@"# 标题 %d\n\n", i];
+        [source appendString:@"```sh\n# comment\n# second\n![](unused)\n```\n\n"];
+        [source appendString:@"~~~text\n# example\n~~~\n\n中文说明\n========\n\n"];
+        [source appendString:@"行内 ![图标](missing.png) 文字\n\n![独立图片](missing.png)\n\n"];
+        [source appendString:@"再次说明\n------\n\n"];
+    }
+    [self openMarkdown:source];
+    [self waitUntil:^BOOL{
+        return [[self.document valueForKey:@"webViewHeaderLocations"] count] > 0;
+    }];
+    NSArray *editorLocations = [self.document valueForKey:@"editorHeaderLocations"];
+    NSArray *previewLocations = [self.document valueForKey:@"webViewHeaderLocations"];
+    XCTAssertEqual(editorLocations.count, 120u);
+    XCTAssertEqual(previewLocations.count, 120u);
+    XCTAssertEqualObjects([self evaluate:@"document.querySelectorAll('h1, h2').length"], @90);
+    [self checkScrollingFromTopToBottom];
+    XCTAssertTrue(editorLocations == [self.document valueForKey:@"editorHeaderLocations"]);
+}
+
+- (void)checkScrollingFromTopToBottom
+{
+    NSTextView *editor = [self.document valueForKey:@"editor"];
+    NSClipView *clip = editor.enclosingScrollView.contentView;
+    CGFloat maxOffset = NSHeight(editor.bounds) - NSHeight(clip.bounds);
+    XCTAssertGreaterThan(maxOffset, 0);
+    CGFloat lastY = 0;
+    for (NSUInteger i = 0; i <= 24; i++)
+    {
+        [editor scrollPoint:NSMakePoint(0, maxOffset * i / 24)];
+        CGFloat y = [[self evaluate:@"scrollY"] doubleValue];
+        XCTAssertGreaterThanOrEqual(y + 1, lastY, @"step %lu", (unsigned long)i);
+        lastY = y;
+    }
+    CGFloat maximum = [[self evaluate:@"document.documentElement.scrollHeight - innerHeight"] doubleValue];
+    XCTAssertGreaterThan(maximum, 100);
+    XCTAssertEqualWithAccuracy(lastY, maximum, 3);
+}
+
+- (void)testScrollWithDifferentNumberOfReferencePoints
+{
+    NSMutableString *source = [NSMutableString stringWithString:@"# First\n\n正文\n\n"];
+    for (int i = 0; i < 35; i++)
+    {
+        [source appendFormat:@"## 文档第 %d 节\n\n正文\n\n", i];
+        [source appendString:@"<h3>补充 HTML 标题</h3>\n\n正文\n\n"];
+    }
+    [self openMarkdown:source];
+    [self waitUntil:^BOOL{
+        return [[self.document valueForKey:@"cachedPreviewContentHeight"] doubleValue] > 0;
+    }];
+    NSTextView *editor = [self.document valueForKey:@"editor"];
+    CGFloat range = NSHeight(editor.bounds) - NSHeight(editor.enclosingScrollView.contentView.bounds);
+    [editor scrollPoint:NSMakePoint(0, range / 2)];
+    CGFloat maximum = [[self evaluate:@"document.documentElement.scrollHeight - innerHeight"] doubleValue];
+    XCTAssertEqualWithAccuracy([[self evaluate:@"scrollY"] doubleValue], maximum / 2, 3);
+    [self checkScrollingFromTopToBottom];
+}
+
+- (void)testScrollRefreshesOnResizeAndZoom
+{
+    NSMutableString *source = [NSMutableString string];
+    for (int i = 0; i < 80; i++)
+        [source appendFormat:@"# 第 %d 节\n\n%@\n\n", i,
+            [@"中文 English " stringByPaddingToLength:140 withString:@"测试段落 " startingAtIndex:0]];
+    [self openMarkdown:source];
+    [self waitUntil:^BOOL{
+        return [[self.document valueForKey:@"webViewHeaderLocations"] count] == 80;
+    }];
+    CGFloat initial = [[self.document valueForKey:@"cachedPreviewContentHeight"] doubleValue];
+    [self.document setEditorThreeQuarters:nil];
+    [self.document.windowForSheet.contentView layoutSubtreeIfNeeded];
+    [self waitUntil:^BOOL{
+        return [[self.document valueForKey:@"cachedPreviewContentHeight"] doubleValue] > initial &&
+            [[self.document valueForKey:@"webViewHeaderLocations"] count] == 80;
+    }];
+    MPPreferences *prefs = MPPreferences.sharedInstance;
+    prefs.editorBaseFont = [NSFont monospacedSystemFontOfSize:21 weight:NSFontWeightRegular];
+    prefs.previewZoomRelativeToBaseFontSize = YES;
+    [self waitUntil:^BOOL{
+        return [[self.document valueForKey:@"webViewHeaderLocations"] count] == 80 &&
+            [[self.document valueForKey:@"cachedPreviewVisibleHeight"] doubleValue] <
+                NSHeight(self.preview.bounds) * .8;
+    }];
+    XCTAssertEqualWithAccuracy([[self.document valueForKey:@"cachedPreviewContentHeight"] doubleValue],
+        [[self evaluate:@"document.documentElement.scrollHeight"] doubleValue], 1);
+    [self checkScrollingFromTopToBottom];
+}
+
+- (void)testIndependentScrollingSurvivesEditAndResumes
+{
+    MPPreferences *prefs = MPPreferences.sharedInstance;
+    prefs.editorSyncScrolling = NO;
+    NSMutableString *source = [NSMutableString string];
+    for (int i = 0; i < 80; i++)
+        [source appendFormat:@"# 标题%d\n\n正文\n\n", i];
+    [self openMarkdown:source];
+    [self evaluate:@"window.scrollTo(0, 1000)"];
+    [self waitUntil:^BOOL{
+        return [[self.document valueForKey:@"lastPreviewScrollTop"] doubleValue] >= 999;
+    }];
+    [self edit:[source stringByAppendingString:@"Edited end"]];
+    [self waitForContent:@"Edited end"];
+    XCTAssertEqualWithAccuracy([[self evaluate:@"window.scrollY"] doubleValue], 1000, 1);
+    XCTAssertNil([self.document valueForKey:@"webViewHeaderLocations"]);
+    prefs.editorSyncScrolling = YES;
+    [self waitUntil:^BOOL{
+        return [[self.document valueForKey:@"webViewHeaderLocations"] count] == 80;
+    }];
+    [self checkScrollingFromTopToBottom];
+
+    prefs.markdownManualRender = YES;
+    [self edit:@"short"];
+    [self waitUntil:^BOOL{
+        return [[self.document valueForKey:@"webViewHeaderLocations"] count] == 80 &&
+            [[self.document valueForKey:@"editorHeaderLocations"] count] == 0;
+    }];
+    prefs.markdownManualRender = NO;
+    [self waitForContent:@"short"];
+    XCTAssertEqualObjects([self evaluate:@"window.scrollY"], @0);
 }
 
 - (void)testScrollSyncAndZoom

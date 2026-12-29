@@ -138,7 +138,62 @@ NS_INLINE BOOL MPAreNilableStringsEqual(NSString *s1, NSString *s2)
 }
 
 
+// 和 HTML 共用后台解析时的文本快照，保存 UTF-16 偏移，避免每次滚动重新扫描文档。
+static NSIndexSet *MPScrollReferenceOffsets(NSString *markdown, NSUInteger offset, BOOL fenced)
+{
+    static NSRegularExpression *pattern;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        // 围栏、下划线式标题、井号式标题和独占一行的图片。
+        pattern = [NSRegularExpression regularExpressionWithPattern:
+            @"^(?:( {0,3}(?:`{3,}|~{3,}))(.*)|((?:=+|-+)[ \\t]*)$|"
+            @"#{1,6}[ \\t]*[^# \\t\\r\\n]|!\\[[^\\]\\r\\n]*\\]\\(.+\\)[ \\t]*$)"
+            options:NSRegularExpressionAnchorsMatchLines error:NULL];
+    });
+    NSMutableIndexSet *positions = [NSMutableIndexSet indexSet];
+    __block NSString *fence = nil;
+    [pattern enumerateMatchesInString:markdown options:0 range:NSMakeRange(0, markdown.length)
+        usingBlock:^(NSTextCheckingResult *match, NSMatchingFlags flags, BOOL *stop) {
+            NSRange marker = [match rangeAtIndex:1];
+            if (marker.length)
+            {
+                if (!fenced)
+                    return;
+                NSString *prefix = [markdown substringWithRange:marker];
+                NSString *tail = [markdown substringWithRange:[match rangeAtIndex:2]];
+                if (fence)
+                {
+                    if ([prefix isEqualToString:fence] &&
+                        ![tail stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet].length)
+                        fence = nil;
+                }
+                else if (![tail containsString:[prefix substringFromIndex:prefix.length - 3]])
+                    fence = prefix;
+                return;
+            }
+            if (fence)
+                return;
+            NSUInteger start = match.range.location;
+            if ([match rangeAtIndex:3].length)
+            {
+                // 标题在分隔线的上一行。单独的水平线没有对应的标题。
+                if (!start)
+                    return;
+                NSUInteger end;
+                [markdown getLineStart:&start end:NULL contentsEnd:&end
+                              forRange:NSMakeRange(start - 1, 1)];
+                if (end <= start)
+                    return;
+            }
+            [positions addIndex:offset + start];
+        }];
+    return positions;
+}
+
+
 @interface MPRenderer ()
+
+@property (copy) NSIndexSet *scrollReferenceOffsets;
 
 @property (copy) NSArray<NSString *> *currentLanguages;
 @property NSUInteger parseRevision;
@@ -386,9 +441,9 @@ NS_INLINE hoedown_buffer *language_addition(
     [self.parseQueue addOperationWithBlock:^{
         NSString *markdown = source;
         NSString *front = nil;
+        NSUInteger offset = 0;
         if (frontMatter)
         {
-            NSUInteger offset = 0;
             front = [[markdown frontMatter:&offset] HTMLTable];
             markdown = [markdown substringFromIndex:offset];
         }
@@ -405,12 +460,15 @@ NS_INLINE hoedown_buffer *language_addition(
         hoedown_html_renderer_free(renderer);
         if (front)
             html = [NSString stringWithFormat:@"%@\n%@", front, html ?: @""];
+        NSIndexSet *references = MPScrollReferenceOffsets(markdown, offset,
+            extensions & HOEDOWN_EXT_FENCED_CODE);
         // 已经在执行的任务无法取消，只将最后一次编辑的结果交给预览。
         dispatch_async(dispatch_get_main_queue(), ^{
             typeof(self) strongSelf = weakSelf;
             if (!strongSelf || revision != strongSelf.parseRevision)
                 return;
             strongSelf.renderedMarkdown = source;
+            strongSelf.scrollReferenceOffsets = references;
             strongSelf.currentHtml = html;
             strongSelf.currentLanguages = languages;
             [strongSelf render];

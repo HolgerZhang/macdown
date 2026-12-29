@@ -70,7 +70,7 @@ NS_INLINE NSSet *MPEditorPreferencesToObserve(void)
             @"editorWidthLimited", @"editorMaximumWidth", @"editorLineSpacing",
             @"editorOnRight", @"previewZoomRelativeToBaseFontSize",
             @"editorStyleName", @"editorShowWordCount",
-            @"editorScrollsPastEnd", nil
+            @"editorScrollsPastEnd", @"editorSyncScrolling", nil
         ];
     });
     return keys;
@@ -174,7 +174,7 @@ typedef NS_ENUM(NSUInteger, MPWordCountType) {
 @property BOOL manualRender;
 @property (strong) NSMutableArray<dispatch_block_t> *pendingHTML;
 @property (strong) NSMutableArray<dispatch_block_t> *pendingPrint;
-@property BOOL shouldHandleBoundsChange;
+@property BOOL scrollRefreshScheduled;
 @property BOOL isPreviewReady;
 @property (strong) NSURL *currentBaseUrl;
 @property CGFloat lastPreviewScrollTop;
@@ -188,9 +188,9 @@ typedef NS_ENUM(NSUInteger, MPWordCountType) {
 @property (nonatomic) BOOL needsToUnregister;
 @property (strong) NSArray<NSNumber *> *webViewHeaderLocations;
 @property (strong) NSArray<NSNumber *> *editorHeaderLocations;
-@property (nonatomic) BOOL inLiveScroll;
 // 预览尺寸和背景颜色由 WKWebView 异步返回。
 @property CGFloat cachedPreviewContentHeight;
+@property CGFloat cachedPreviewVisibleHeight;
 @property (strong) NSColor *cachedPreviewBackgroundColor;
 
 // Store file content in initializer until nib is loaded.
@@ -198,7 +198,7 @@ typedef NS_ENUM(NSUInteger, MPWordCountType) {
 
 - (void)scaleWebview;
 - (void)syncScrollers;
-- (void)updateHeaderLocationsWithCompletion:(void (^)(void))completion;
+- (void)invalidateScrollPositions;
 
 @end
 
@@ -297,7 +297,6 @@ typedef NS_ENUM(NSUInteger, MPWordCountType) {
         return nil;
 
     self.isPreviewReady = NO;
-    self.shouldHandleBoundsChange = YES;
     self.previousSplitRatio = -1.0;
     
     return self;
@@ -383,13 +382,6 @@ typedef NS_ENUM(NSUInteger, MPWordCountType) {
                    name:MPDidRequestEditorSetupNotification object:nil];
     [center addObserver:self selector:@selector(didRequestPreviewReload:)
                    name:MPDidRequestPreviewRenderNotification object:nil];
-    [center addObserver:self selector:@selector(willStartLiveScroll:)
-                   name:NSScrollViewWillStartLiveScrollNotification
-                 object:self.editor.enclosingScrollView];
-    [center addObserver:self selector:@selector(didEndLiveScroll:)
-                   name:NSScrollViewDidEndLiveScrollNotification
-                 object:self.editor.enclosingScrollView];
-
     self.needsToUnregister = YES;
 
     self.wordsMenuItem = [[NSMenuItem alloc] initWithTitle:@"" action:NULL
@@ -710,6 +702,7 @@ typedef NS_ENUM(NSUInteger, MPWordCountType) {
 {
     [self redrawDivider];
     self.editor.editable = self.editorVisible;
+    [self invalidateScrollPositions];
 }
 
 
@@ -852,12 +845,7 @@ typedef NS_ENUM(NSUInteger, MPWordCountType) {
 {
     [self scaleWebview];
     if (self.preferences.editorSyncScrolling)
-    {
-        __weak typeof(self) weakSelf = self;
-        [self updateHeaderLocationsWithCompletion:^{
-            [weakSelf syncScrollers];
-        }];
-    }
+        [self invalidateScrollPositions];
     else
     {
         NSString *js = [NSString stringWithFormat:
@@ -1072,6 +1060,8 @@ typedef NS_ENUM(NSUInteger, MPWordCountType) {
 {
     if (self.needsHtml || self.pendingHTML.count || self.pendingPrint.count)
         [self.renderer parseAndRenderNow];
+    else
+        [self invalidateScrollPositions];
 }
 
 - (void)userDefaultsDidChange:(NSNotification *)notification
@@ -1103,43 +1093,12 @@ typedef NS_ENUM(NSUInteger, MPWordCountType) {
 {
     if (self.preferences.editorWidthLimited)
         [self adjustEditorInsets];
-}
-
-- (void)willStartLiveScroll:(NSNotification *)notification
-{
-    _inLiveScroll = YES;
-    [self updateHeaderLocationsWithCompletion:nil];
-}
-
--(void)didEndLiveScroll:(NSNotification *)notification
-{
-    _inLiveScroll = NO;
+    [self invalidateScrollPositions];
 }
 
 - (void)editorBoundsDidChange:(NSNotification *)notification
 {
-    if (!self.shouldHandleBoundsChange || !self.isPreviewReady)
-        return;
-
-    if (!self.preferences.editorSyncScrolling)
-        return;
-
-    self.shouldHandleBoundsChange = NO;
-    if (_inLiveScroll)
-    {
-        // Header locations were already fetched in -willStartLiveScroll:;
-        // this is pure native geometry math, still fully synchronous.
-        [self syncScrollers];
-        self.shouldHandleBoundsChange = YES;
-    }
-    else
-    {
-        __weak typeof(self) weakSelf = self;
-        [self updateHeaderLocationsWithCompletion:^{
-            [weakSelf syncScrollers];
-            weakSelf.shouldHandleBoundsChange = YES;
-        }];
-    }
+    [self syncScrollers];
 }
 
 - (void)didRequestEditorReload:(NSNotification *)notification
@@ -1170,7 +1129,9 @@ typedef NS_ENUM(NSUInteger, MPWordCountType) {
     }
     else if (object == [NSUserDefaults standardUserDefaults])
     {
-        if (self.highlighter.isActive)
+        if ([keyPath isEqualToString:@"editorSyncScrolling"])
+            [self invalidateScrollPositions];
+        else if (self.highlighter.isActive)
             [self setupEditor:keyPath];
         [self redrawDivider];
     }
@@ -1598,6 +1559,7 @@ typedef NS_ENUM(NSUInteger, MPWordCountType) {
 
     [self.highlighter activate];
     self.editor.automaticLinkDetectionEnabled = NO;
+    [self invalidateScrollPositions];
 }
 
 - (void)adjustEditorInsets
@@ -1680,156 +1642,102 @@ typedef NS_ENUM(NSUInteger, MPWordCountType) {
     self.preview.pageZoom = scale;
 }
 
-- (void)updateHeaderLocationsWithCompletion:(void (^)(void))completion
+- (void)invalidateScrollPositions
 {
-    // Cache the locations of all of the reference nodes in the editor view.
-    // This part is pure native geometry and stays fully synchronous.
-    NSMutableArray<NSNumber *> *locations = [NSMutableArray array];
-    NSInteger characterCount = 0;
-    NSLayoutManager *layoutManager = [self.editor layoutManager];
-    NSArray<NSString *> *documentLines = [self.editor.string componentsSeparatedByString:@"\n"];
+    self.webViewHeaderLocations = nil;
+    self.editorHeaderLocations = nil;
+    if (self.scrollRefreshScheduled || !self.isPreviewReady ||
+        !self.preferences.editorSyncScrolling || !self.previewVisible || !self.editorVisible)
+        return;
 
-    // These are the patterns for markdown headers and images respectively. we're only going to
-    // handle images that are not inline with other text/images
-    NSRegularExpression *dashRegex = [NSRegularExpression regularExpressionWithPattern:@"^([-]+)$" options:0 error:NULL];
-    NSRegularExpression *headerRegex = [NSRegularExpression regularExpressionWithPattern:@"^(#+)\\s" options:0 error:NULL];
-    NSRegularExpression *imgRegex = [NSRegularExpression regularExpressionWithPattern:@"^!\\[[^\\]]*\\]\\([^)]*\\)$" options:0 error:NULL];
-    BOOL previousLineHadContent = NO;
-    
-    CGFloat editorContentHeight = ceilf(NSHeight(self.editor.enclosingScrollView.documentView.bounds));
-    CGFloat editorVisibleHeight = ceilf(NSHeight(self.editor.enclosingScrollView.contentView.bounds));
+    // 一次布局会连续触发多条通知。在布局稳定后读取两侧的位置。
+    self.scrollRefreshScheduled = YES;
+    __weak typeof(self) weakSelf = self;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        weakSelf.scrollRefreshScheduled = NO;
+        [weakSelf updateScrollPositions];
+    });
+}
 
-    // We start by splitting our document into lines, and then searching
-    // line by line for headers or images.
-    for (NSInteger lineNumber = 0; lineNumber < [documentLines count]; lineNumber++)
+- (void)updateScrollPositions
+{
+    if (!self.isPreviewReady || !self.preferences.editorSyncScrolling ||
+        !self.previewVisible || !self.editorVisible)
+        return;
+    // 手动预览可能落后于编辑内容，此时不能拿旧的字符位置去访问新文本。
+    NSMutableArray *locations = [NSMutableArray array];
+    if (self.renderer.hasCurrentHTML)
     {
-        NSString *line = documentLines[lineNumber];
-        
-        if ((previousLineHadContent && [dashRegex numberOfMatchesInString:line options:0 range:NSMakeRange(0, [line length])]) ||
-            [imgRegex numberOfMatchesInString:line options:0 range:NSMakeRange(0, [line length])] ||
-            [headerRegex numberOfMatchesInString:line options:0 range:NSMakeRange(0, [line length])])
-        {
-            // Calculate where this header/image appears vertically in the editor
-            NSRange glyphRange = [layoutManager glyphRangeForCharacterRange:NSMakeRange(characterCount, [line length]) actualCharacterRange:NULL];
-            NSRect topRect = [layoutManager boundingRectForGlyphRange:glyphRange inTextContainer:[self.editor textContainer]];
-            CGFloat headerY = NSMidY(topRect);
-
-            if(headerY <= editorContentHeight - editorVisibleHeight){
-                [locations addObject:@(headerY)];
-            }
-        }
-        
-        previousLineHadContent = [line length] && ![dashRegex numberOfMatchesInString:line options:0 range:NSMakeRange(0, [line length])];
-        
-        characterCount += [line length] + 1;
+        NSLayoutManager *manager = self.editor.layoutManager;
+        NSTextContainer *container = self.editor.textContainer;
+        CGFloat origin = self.editor.textContainerOrigin.y;
+        [self.renderer.scrollReferenceOffsets enumerateIndexesUsingBlock:^(NSUInteger index, BOOL *stop) {
+            NSRange glyphs = [manager glyphRangeForCharacterRange:NSMakeRange(index, 1)
+                                               actualCharacterRange:NULL];
+            NSRect rect = [manager boundingRectForGlyphRange:glyphs inTextContainer:container];
+            [locations addObject:@(origin + NSMinY(rect))];
+        }];
     }
+    self.editorHeaderLocations = locations;
 
-    _editorHeaderLocations = [locations copy];
-
+    // :only-child 只计算元素，仍需排除图片前后的行内文本和自动生成的图表。
     NSString *js =
-        @"(function () {"
-        @"    var offset = window.scrollY;"
-        @"    var nodes = Array.prototype.slice.call(document.querySelectorAll("
-        @"        'h1, h2, h3, h4, h5, h6, img:only-child'));"
-        @"    var headers = nodes.map(function (n) {"
-        @"        return n.getBoundingClientRect().top + offset;"
-        @"    });"
-        @"    return { headers: headers, scrollHeight: document.documentElement.scrollHeight };"
-        @"})();";
+        @"(() => { const nodes = document.querySelectorAll("
+        @"  'h1,h2,h3,h4,h5,h6,p > img:only-child:not(.macdown-diagram)');"
+        @"const headers = Array.from(nodes)"
+        @"  .filter(n => n.tagName !== 'IMG' || !n.parentElement.textContent.trim())"
+        @"  .map(n => n.getBoundingClientRect().top + window.scrollY);"
+        @"return {headers, scrollHeight:document.documentElement.scrollHeight, height:innerHeight};"
+        @"})()";
     __weak typeof(self) weakSelf = self;
     WKNavigation *navigation = self.previewNavigation;
     [self.preview evaluateJavaScript:js completionHandler:^(id result, NSError *error) {
-        __strong typeof(weakSelf) strongSelf = weakSelf;
-        if (!strongSelf)
+        typeof(self) document = weakSelf;
+        if (navigation != document.previewNavigation || locations != document.editorHeaderLocations ||
+            ![result isKindOfClass:NSDictionary.class])
             return;
-        if (navigation == strongSelf.previewNavigation && [result isKindOfClass:[NSDictionary class]])
-        {
-            NSDictionary *dict = (NSDictionary *)result;
-            if ([dict[@"headers"] isKindOfClass:[NSArray class]])
-                strongSelf->_webViewHeaderLocations = dict[@"headers"];
-            if ([dict[@"scrollHeight"] isKindOfClass:[NSNumber class]])
-                strongSelf.cachedPreviewContentHeight =
-                    [dict[@"scrollHeight"] doubleValue];
-        }
-        if (completion)
-            completion();
+        document.webViewHeaderLocations = result[@"headers"];
+        document.cachedPreviewContentHeight = [result[@"scrollHeight"] doubleValue];
+        document.cachedPreviewVisibleHeight = [result[@"height"] doubleValue];
+        [document syncScrollers];
     }];
 }
 
 - (void)syncScrollers
 {
-    CGFloat editorContentHeight = ceilf(NSHeight(self.editor.enclosingScrollView.documentView.bounds));
-    CGFloat editorVisibleHeight = ceilf(NSHeight(self.editor.enclosingScrollView.contentView.bounds));
-    CGFloat previewContentHeight = ceilf(self.cachedPreviewContentHeight);
-    CGFloat previewVisibleHeight = ceil(NSHeight(self.preview.bounds) / self.preview.pageZoom);
-    if (!self.isPreviewReady || editorVisibleHeight <= 0 || !self.previewVisible)
+    if (!self.webViewHeaderLocations || !self.isPreviewReady ||
+        !self.preferences.editorSyncScrolling || !self.previewVisible || !self.editorVisible)
         return;
-    NSInteger relativeHeaderIndex = -1; // -1 is start of document, before any other header
-    CGFloat currY = NSMinY(self.editor.enclosingScrollView.contentView.bounds);
-    CGFloat minY = 0;
-    CGFloat maxY = 0;
-    
-    // align the documents at the middle of the screen, except at top/bottom of document
-    CGFloat topTaper = MAX(0, MIN(1.0, currY / editorVisibleHeight));
-    CGFloat bottomTaper = 1.0 - MAX(0, MIN(1.0, (currY - editorContentHeight + 2 * editorVisibleHeight) / editorVisibleHeight));
-    CGFloat adjustmentForScroll = topTaper * bottomTaper * editorVisibleHeight / 2;
+    NSRect clip = self.editor.enclosingScrollView.contentView.bounds;
+    CGFloat height = NSHeight(clip);
+    CGFloat previewHeight = self.cachedPreviewVisibleHeight;
+    CGFloat editorMax = MAX(0, NSHeight(self.editor.bounds) - height);
+    CGFloat previewMax = MAX(0, self.cachedPreviewContentHeight - previewHeight);
+    CGFloat y = MIN(editorMax, MAX(0, NSMinY(clip)));
+    CGFloat start = 0, end = editorMax;
+    CGFloat previewStart = 0, previewEnd = previewMax;
 
-    // We start by splitting our document into lines, and then searching
-    // line by line for headers or images.
-    for (NSNumber *headerYNum in _editorHeaderLocations) {
-        CGFloat headerY = [headerYNum floatValue];
-        headerY -= adjustmentForScroll;
-        
-        if (headerY < currY)
+    // 以两侧窗口中心为参考，首尾固定。只在定位点能对应时插值，避免跳到别的章节。
+    if (self.editorHeaderLocations.count == self.webViewHeaderLocations.count)
+    {
+        for (NSUInteger i = 0; i < self.editorHeaderLocations.count; i++)
         {
-            // The header is before our current scroll position. the closest
-            // of these will be our first reference node
-            relativeHeaderIndex += 1;
-            minY = headerY;
-        } else if (maxY == 0 && headerY < editorContentHeight - editorVisibleHeight)
-        {
-            // Skip any headers that are within the last screen of the editor.
-            // we'll interpolate to the end of the document in that case.
-            maxY = headerY;
+            CGFloat a = self.editorHeaderLocations[i].doubleValue - height / 2;
+            CGFloat b = self.webViewHeaderLocations[i].doubleValue - previewHeight / 2;
+            if (a <= start || b <= previewStart || a >= editorMax || b >= previewMax)
+                continue;
+            if (a > y)
+            {
+                end = a;
+                previewEnd = b;
+                break;
+            }
+            start = a;
+            previewStart = b;
         }
     }
-    
-    // Usually, we'll be scrolling between two reference nodes, but toward the end
-    // of the document we'll ignore nodes and reference the end of the document instead
-    BOOL interpolateToEndOfDocument = NO;
-    
-    if (maxY == 0)
-    {
-        // We only have a reference node before our current position,
-        // but not after, so we'll use the end of the document.
-        maxY = editorContentHeight - editorVisibleHeight + adjustmentForScroll;
-        interpolateToEndOfDocument = YES;
-    }
-
-    // We are currently at currY offset, between minY and maxY, which represent
-    // headers indexed by relativeHeaderIndex and relativeHeaderIndex+1.
-    currY = MAX(0, currY - minY);
-    maxY -= minY;
-    CGFloat percentScrolledBetweenHeaders = maxY > 0 ? MIN(1.0, currY / maxY) : 0;
-    
-    // Now that we know where the editor position is relative to two reference nodes,
-    // we need to find the positions of those nodes in the HTML preview
-    CGFloat topHeaderY = 0;
-    CGFloat bottomHeaderY = previewContentHeight - previewVisibleHeight;
-    
-    // Find the Y positions in the preview window that we're scrolling between
-    if (relativeHeaderIndex >= 0 && (NSUInteger)relativeHeaderIndex < _webViewHeaderLocations.count)
-    {
-        topHeaderY = floorf([_webViewHeaderLocations[relativeHeaderIndex] doubleValue]) - adjustmentForScroll;
-    }
-    
-    if (!interpolateToEndOfDocument && (NSUInteger)(relativeHeaderIndex + 1) < _webViewHeaderLocations.count)
-    {
-        bottomHeaderY = ceilf([_webViewHeaderLocations[relativeHeaderIndex + 1] doubleValue]) - adjustmentForScroll;
-    }
-    
-    // Now we scroll percentScrolledBetweenHeaders percent between those two positions in the webview
-    CGFloat previewY = topHeaderY + (bottomHeaderY - topHeaderY) * percentScrolledBetweenHeaders;
+    CGFloat fraction = end > start ? (y - start) / (end - start) : 0;
+    CGFloat previewY = previewStart + (previewEnd - previewStart) * fraction;
     NSString *js = [NSString stringWithFormat:@"window.scrollTo(0, %f);", previewY];
     [self.preview evaluateJavaScript:js completionHandler:nil];
 }
