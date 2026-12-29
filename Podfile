@@ -1,4 +1,5 @@
-platform :osx, "12.0"
+minimum_macos = '12.0'
+platform :osx, minimum_macos
 
 source 'https://github.com/MacDownApp/cocoapods-specs.git'  # Patched libraries.
 source 'https://cdn.cocoapods.org/'
@@ -16,7 +17,6 @@ target "MacDown" do
   pod 'MASPreferences', '~> 1.3'
   pod 'Sparkle', '~> 1.27', :inhibit_warnings => false
 
-  # Locked on 0.4.x until we drop 10.8.
   pod 'PAPreferences', '~> 0.4'
 end
 
@@ -31,7 +31,7 @@ end
 post_install do |installer|
   installer.pods_project.targets.each do |target|
     target.build_configurations.each do |config|
-      config.build_settings['MACOSX_DEPLOYMENT_TARGET'] = '12.0'
+      config.build_settings['MACOSX_DEPLOYMENT_TARGET'] = minimum_macos
     end
   end
 end
