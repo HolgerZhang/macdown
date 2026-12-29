@@ -73,12 +73,22 @@ lipo -archs Build/DerivedData/Build/Products/Release/MacDown.app/Contents/MacOS/
 
 要测试 Release 优化后的代码，将测试命令中的 `Debug` 改为 `Release`，并附加 `ENABLE_TESTABILITY=YES GCC_SYMBOLS_PRIVATE_EXTERN=NO`，供 XCTest 链接应用内部符号。分发构建请单独执行上方的 Release 构建命令。
 
+### 版本号与更新渠道
+
+本分支由 [Holger Zhang](https://github.com/HolgerZhang) 维护。“关于 MacDown”和 `macdown --version` 显示完整版本。例如 `26.12.29-0d43 (1111.11)`，前半段是构建机的本地日期，`0d43` 中的 43 是上游 `v0.8.0d71` 之后的提交数。括号内为 Sparkle 比较的 `CFBundleVersion`，1111 是分支起点的提交总数，11 是此后的提交数。同一提交次日重新构建只改变日期。请保留完整 Git 历史，浅克隆的计数只覆盖本地可见的历史。
+
+“检查更新”默认读取本分支的[稳定版清单](Updates/stable.xml)。在偏好设置的通用页面勾选“包括预发行版本”后读取[预发行版清单](Updates/testing.xml)。两个清单的初始条目仅链接到源码。创建 GitHub Release 后，还需在对应清单中写入可下载的版本。
+
+在已配置 Developer ID Application 证书和本分支 Sparkle 签名密钥的维护者电脑上执行 `python3 Tools/build_for_release.py`。脚本在 `Build/<版本号>/` 下生成签名应用，在 `Build/` 下生成通用 ZIP，并打印 Sparkle 的 `<item>`。脚本只在本机打包，不提交公证或发布。多张证书可用 `--identity` 指定完整证书名称。
+
+发布时使用 `v<版本号>` 标签，将最终 ZIP 放到 [GitHub Releases](https://github.com/HolgerZhang/macdown/releases)。如公证后装订票据并重新打包，用 `Pods/Sparkle/bin/sign_update <最终 ZIP 路径>` 重新生成签名和长度。确认下载链接与签名对应同一个包，再将条目写入清单。预发行版只更新 `testing.xml`，稳定版同步到两个清单。可下载版本的构建号应高于已分发的测试包。
+
 ### 本轮合入的上游改动
 
 - [#1391](https://github.com/MacDownApp/macdown/pull/1391) 采用 Lucas Gunn 的构建和忽略规则提交。将最低系统版本统一到 macOS 12，升级 Sparkle 到 1.27.3，以 Dart Sass 生成 GitHub 样式。
 - [#1385](https://github.com/MacDownApp/macdown/pull/1385) 采用 Keith Adler 的解析器生成阶段，移除重复执行 Make 的目标依赖。首次构建无需预先生成 `pmh_parser.c`。
-- [#1387](https://github.com/MacDownApp/macdown/pull/1387)、[#1377](https://github.com/MacDownApp/macdown/pull/1377) 和 [#1234](https://github.com/MacDownApp/macdown/pull/1234) 涉及的工具栏越界和 ARM 调用问题已合并处理。间距按按钮标识设置，按钮动作由 AppKit 派发。
-- [#1379](https://github.com/MacDownApp/macdown/pull/1379) 选用 Roberto Bissanti 的按钮派发、尺寸约束、编辑器弱引用和构建路径修复。当前保留原有 WebView 预览及上游更新源。发布独立版本前需确认更新源和签名配置。
+- [#1379](https://github.com/MacDownApp/macdown/pull/1379) 选用 Roberto Bissanti 的按钮派发、尺寸约束、编辑器弱引用和构建路径修复。当前保留原有 WebView 预览。
+- 参考 Pavel Polikashin 的 [#1387](https://github.com/MacDownApp/macdown/pull/1387)、Andrew Mavliev 的 [#1377](https://github.com/MacDownApp/macdown/pull/1377) 和 gnattu 的 [#1234](https://github.com/MacDownApp/macdown/pull/1234) 对工具栏越界和 ARM 调用问题的分析及修复。本分支按按钮标识设置间距，由 AppKit 派发按钮动作。
 
 ### Translation
 

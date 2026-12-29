@@ -1,148 +1,74 @@
-#!/usr/bin/env python
-# -*- coding: utf-8 -*-
-
-from __future__ import print_function
+#!/usr/bin/env python3
+"""构建本地通用包，用 Developer ID 和 Sparkle 分别签名。"""
 
 import argparse
 import os
-import re
-import shutil
-import zipfile
+from pathlib import Path
+import plistlib
+import subprocess
+import tempfile
 
-from xml.etree import ElementTree
-
-from macdown_utils import ROOT_DIR, XCODEBUILD, execute
-
-
-try:
-    input = raw_input
-except NameError:   # Python 3 does not have raw_input.
-    pass
+from macdown_utils import ROOT_DIR, XCODEBUILD
 
 
-OPENSSL = '/usr/bin/openssl'
-OSASCRIPT = '/usr/bin/osascript'
-
-BUILD_DIR = os.path.join(ROOT_DIR, 'Build')
-APP_NAME = 'MacDown.app'
-ZIP_NAME = 'MacDown.app.zip'
-
-TERM_ENCODING = 'utf-8'
+def run(*args):
+    subprocess.run(args, check=True)
 
 
-def print_value(key, value):
-    print('{key}:\n{value}\n'.format(key=key, value=value))
+def sign_app(app, identity):
+    framework = app / 'Contents/Frameworks/Sparkle.framework'
+    updater = framework / 'Versions/A/Resources/Autoupdate.app'
+    cli = app / 'Contents/SharedSupport/bin/macdown'
+    for target in (updater / 'Contents/MacOS/fileop', updater, framework, cli, app):
+        run('codesign', '--force', '--timestamp', '--options', 'runtime',
+            '--sign', identity, target)
+    run('codesign', '--verify', '--strict', '--deep', app)
 
 
-def archive_dir(zip_f, directory):
-    contents = os.listdir(directory)
-    if not contents:    # Empty directory.
-        info = zipfile.ZipInfo(directory)
-        zip_f.writestr(info, '')
-    for item in contents:
-        full_path = os.path.join(directory, item)
-        if os.path.islink(full_path):
-            info = zipfile.ZipInfo(full_path)
-            info.create_system = 3
-            info.external_attr = 2716663808
-            zip_f.writestr(info, os.readlink(full_path))
-        elif os.path.isdir(full_path):
-            archive_dir(zip_f, full_path)
-        else:
-            zip_f.write(full_path)
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--identity', default='Developer ID Application',
+                        help='如有多个 Developer ID，请指定完整的签名证书名称')
+    args = parser.parse_args()
+    os.chdir(ROOT_DIR)
+    build = Path('Build')
+    derived = build / 'DerivedData'
+    run(XCODEBUILD, '-workspace', 'MacDown.xcworkspace', '-scheme', 'MacDown',
+        '-configuration', 'Release', '-destination', 'generic/platform=macOS',
+        '-derivedDataPath', derived, 'build')
+    source = derived / 'Build/Products/Release/MacDown.app'
+    with (source / 'Contents/Info.plist').open('rb') as f:
+        info = plistlib.load(f)
+    version = info['MPDisplayVersion']
+    output = build / version
+    archive = build / f'MacDown-{version}-universal.zip'
+    if output.exists() or archive.exists():
+        parser.error(f'请先移走需要保留的同版本产物，输出路径为 {output} 和 {archive}')
 
+    sparkle = Path('Pods/Sparkle/bin')
+    public_key = subprocess.check_output([sparkle / 'generate_keys', '-p'], text=True)
+    if public_key.strip() != info['SUPublicEDKey']:
+        parser.error('本机钥匙串中的 Sparkle 公钥与应用配置不一致。')
 
-def parse_args(argv):
-    parser = argparse.ArgumentParser()
-    parser.add_argument('path_to_pem', help='path to .pem private key')
-    return parser.parse_args(argv)
-
-
-def main(argv):
-    options = parse_args(argv)
-    cert_path = options.path_to_pem
-
-    print('Pre-build cleaning...')
-    if os.path.exists(BUILD_DIR):
-        try:
-            shutil.rmtree(BUILD_DIR)
-        except OSError:
-            pass
-    if not os.path.exists(BUILD_DIR):
-        os.mkdir(BUILD_DIR)
-    execute(
-        XCODEBUILD, 'clean', '-workspace', 'MacDown.xcworkspace',
-        '-scheme', 'MacDown',
-    )
-
-    print('Running external scripts...')
-    os.chdir(os.path.join(ROOT_DIR, 'Dependency', 'peg-markdown-highlight'))
-    execute('make')
-
-    print('Building application archive...')
-    os.chdir(BUILD_DIR)
-    output = execute(
-        XCODEBUILD, 'archive', '-workspace', '../MacDown.xcworkspace',
-        '-scheme', 'MacDown',
-    )
-    if isinstance(output, bytes):
-        output = output.decode(TERM_ENCODING)
-    match = re.search(
-        r'^\s*ARCHIVE_PATH: (.+)$',
-        output,
-        re.MULTILINE,
-    )
-    archive_path = match.group(1)
-
-    print('Exporting application bundle...')
-    source_app_path = os.path.join(
-        archive_path, 'Products', 'Applications', APP_NAME,
-    )
-    shutil.copytree(source_app_path, APP_NAME)
-
-    # Zip.
-    with zipfile.ZipFile(ZIP_NAME, 'w') as f:
-        archive_dir(f, APP_NAME)
-
-    input(
-        'Build finished. Press Return to display bundle information and '
-        'reveal ZIP archive.'
-    )
-
-    print()
-    print('DSA signature:')
-    command = (
-        '{openssl} dgst -sha1 -binary < "{zip_name}" | '
-        '{openssl} dgst -dss1 -sign "{cert}" | '
-        '{openssl} enc -base64'
-    ).format(openssl=OPENSSL, zip_name=ZIP_NAME, cert=cert_path)
-    os.system(command)
-    print()
-
-    print_value('Archive size', os.path.getsize(ZIP_NAME))
-
-    with open(os.path.join(APP_NAME, 'Contents', 'Info.plist')) as plist:
-        tree = ElementTree.parse(plist)
-        root = tree.getroot()
-        for infodict in root:
-            has_key = None
-            for child in infodict:
-                if has_key == 'CFBundleVersion':
-                    bundle_version = child.text
-                    has_key = None
-                elif has_key == 'CFBundleShortVersionString':
-                    short_version = child.text
-                    has_key = None
-                elif child.tag == 'key':
-                    has_key = child.text
-    print_value('Bundle version', bundle_version)
-    print_value('Short version', short_version)
-
-    script = 'tell application "Finder" to reveal POSIX file "{zip}"'.format(
-        zip=os.path.abspath(ZIP_NAME)
-    )
-    execute(OSASCRIPT, '-e', script)
+    with tempfile.TemporaryDirectory(dir=build) as tmp:
+        app = Path(tmp) / source.name
+        run('ditto', source, app)
+        sign_app(app, args.identity)
+        package = Path(tmp) / archive.name
+        run('ditto', '-c', '-k', '--keepParent', app, package)
+        signature = subprocess.check_output([sparkle / 'sign_update', package], text=True)
+        output.mkdir()
+        app.rename(output / app.name)
+        package.rename(archive)
+    print(output / app.name, archive, sep='\n')
+    print(f"""<item>
+  <title>MacDown {version}</title>
+  <sparkle:minimumSystemVersion>{info['LSMinimumSystemVersion']}</sparkle:minimumSystemVersion>
+  <enclosure url="https://github.com/HolgerZhang/macdown/releases/download/v{version}/{archive.name}"
+             sparkle:version="{info['CFBundleVersion']}" sparkle:shortVersionString="{version}"
+             {signature.strip()} type="application/octet-stream" />
+</item>""")
 
 
 if __name__ == '__main__':
-    main(None)
+    main()

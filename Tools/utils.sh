@@ -1,42 +1,22 @@
-# First, check for git in $PATH
-hash git 2>/dev/null || { echo >&2 "Git required, not installed.  Aborting build number update script."; exit 0; }
-
-# Build version (closest-tag-or-branch "-" commits-since-tag "-" short-hash dirty-flag)
+# Git 描述仅用于定位源码，不参与更新比较。
 function get_build_version() {
-    echo $(git describe --tags --always --dirty=+)
+    git describe --tags --always --dirty=+
 }
 
-# Use the latest tag for short version (expected tag format "vn[.n[.n]]")
-# or if there are no tags, we make up version 0.0.<commit count>
+# 固定上游 v0.8.0d71 的提交，fork 缺少标签或新增标签都不影响开发编号。
 function get_short_version() {
-    LATEST_TAG=$(git describe --tags --match 'v*' --abbrev=0 2>/dev/null) || LATEST_TAG="HEAD"
-    if [ $LATEST_TAG = "HEAD" ]; then
-        COMMIT_COUNT=$(git rev-list --count HEAD)
-        LATEST_TAG="0.0.$COMMIT_COUNT"
-        COMMIT_COUNT_SINCE_TAG=0
-    else
-        COMMIT_COUNT_SINCE_TAG=$(git rev-list --count ${LATEST_TAG}..)
-        LATEST_TAG=${LATEST_TAG##v} # Remove the "v" from the front of the tag
-    fi
-
-    if [ $COMMIT_COUNT_SINCE_TAG = 0 ]; then
-        SHORT_VERSION="$LATEST_TAG"
-    else
-        local tools_dir=$(dirname "${BASH_SOURCE[0]:-${(%):-%x}}")
-        local next_version=$(cat "$tools_dir/version.txt")
-        SHORT_VERSION="${next_version}d${COMMIT_COUNT_SINCE_TAG}"
-    fi
-    echo $SHORT_VERSION
+    local serial
+    serial=$(git rev-list --count ff7e56438b03..HEAD 2>/dev/null ||
+             git rev-list --count HEAD) || return 1
+    printf '%s-0d%s\n' "$(date +%y.%m.%d)" "$serial"
 }
 
-# Count commits up to the branch point, then commits on this branch.
-# A single-branch or shallow checkout may have no shared history with master.
+# 维护分支从上游第 1111 次提交分出。Sparkle 只比较数字构建号。
 function get_bundle_version() {
     local base count ahead
-    base=$(git merge-base HEAD master 2>/dev/null ||
-           git merge-base HEAD origin/master 2>/dev/null || echo HEAD)
-    count=$(git rev-list --count "$base")
-    ahead=$(git rev-list --count "$base"..HEAD)
+    base=$(git merge-base HEAD 3e2a2bf101c2 2>/dev/null || echo HEAD)
+    count=$(git rev-list --count "$base") || return 1
+    ahead=$(git rev-list --count "$base"..HEAD) || return 1
     if [ "$ahead" = 0 ]; then
         echo "$count"
     else

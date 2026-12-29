@@ -123,7 +123,7 @@
 	<key>NSAppleScriptEnabled</key>
 	<true/>
 	<key>NSHumanReadableCopyright</key>
-	<string>Copyright © 2014–2020 Tzu-ping Chung · © 2026 Holger</string>
+	<string>© 2014–2026 Tzu-ping Chung, Holger Zhang</string>
 	<key>NSMainNibFile</key>
 	<string>MainMenu</string>
 	<key>NSPrincipalClass</key>
@@ -131,11 +131,11 @@
 	<key>OSAScriptingDefinition</key>
 	<string>MacDown.sdef</string>
 	<key>SUBetaFeedURL</key>
-	<string>https://macdown.uranusjr.com/sparkle/macdown/testing/appcast.xml</string>
+	<string>https://raw.githubusercontent.com/HolgerZhang/macdown/refs/heads/modernize/arm64/Updates/testing.xml</string>
 	<key>SUFeedURL</key>
-	<string>https://macdown.uranusjr.com/sparkle/macdown/stable/appcast.xml</string>
-	<key>SUPublicDSAKeyFile</key>
-	<string>dsa_pub.pem</string>
+	<string>https://raw.githubusercontent.com/HolgerZhang/macdown/refs/heads/modernize/arm64/Updates/stable.xml</string>
+	<key>SUPublicEDKey</key>
+	<string>Hp466IQCiF6SGu0hZnP8vdH9psy6S1yKUiiiuSJlNiA=</string>
 	<key>UTExportedTypeDeclarations</key>
 	<array>
 		<dict>

@@ -210,6 +210,13 @@ NS_INLINE void treat()
     return _preferencesWindowController;
 }
 
+- (IBAction)showAboutPanel:(id)sender
+{
+    [NSApp orderFrontStandardAboutPanelWithOptions:@{
+        NSAboutPanelOptionApplicationVersion: [NSBundle mainBundle].infoDictionary[@"MPDisplayVersion"],
+    }];
+}
+
 - (IBAction)showPreferencesWindow:(id)sender
 {
     [self.preferencesWindowController showWindow:nil];
