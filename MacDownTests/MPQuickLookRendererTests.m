@@ -96,7 +96,7 @@
     NSString *page = [self previewForMarkdown:
         @"# 文档\n\n[toc]\n\n## 重复\n\n### 小节\n\n## 重复\n"];
     XCTAssertFalse([page containsString:@"[toc]"]);
-    XCTAssertTrue([page containsString:@"<nav class=\"toc\">"]);
+    XCTAssertTrue([page containsString:@"<ul class=\"toc\">"]);
     XCTAssertTrue([page containsString:@"<a href=\"#toc_0\">文档</a>"]);
     XCTAssertTrue([page containsString:@"<h1 id=\"toc_0\">文档</h1>"]);
     XCTAssertTrue([page containsString:@"<h2 id=\"toc_3\">重复</h2>"]);
@@ -112,7 +112,7 @@
     NSString *page = [self previewForMarkdown:
         @"  [ToC]  \n\n# Header\n\nText [toc] here\n\n`[TOC]`\n\n"
         @"```md\n[toc]\n# Not a heading\n```\n\n[TOC]\n"];
-    XCTAssertEqual([page componentsSeparatedByString:@"<nav class=\"toc\">"].count, 3u);
+    XCTAssertEqual([page componentsSeparatedByString:@"<ul class=\"toc\">"].count, 3u);
     XCTAssertTrue([page containsString:@"Text [toc] here"]);
     XCTAssertTrue([page containsString:@"<code>[TOC]</code>"]);
     XCTAssertTrue([page containsString:@"[toc]\n# Not a heading"]);
@@ -130,7 +130,7 @@
     XCTAssertTrue([page containsString:@"<a href=\"#toc_3\">&lt;script&gt;"]);
     XCTAssertFalse([page containsString:@"example.com"]);
     XCTAssertFalse([page containsString:@"<script"]);
-    XCTAssertEqual([page componentsSeparatedByString:@"<ul>"].count, 4u);
+    XCTAssertEqual([page componentsSeparatedByString:@"<ul"].count, 4u);
     XCTAssertEqual([page componentsSeparatedByString:@"</ul>"].count, 4u);
 }
 
@@ -138,7 +138,7 @@
 {
     NSString *page = [self previewForMarkdown:@"[toc]\n\nOnly text."];
     XCTAssertFalse([page containsString:@"[toc]"]);
-    XCTAssertFalse([page containsString:@"<nav"]);
+    XCTAssertFalse([page containsString:@"<ul class=\"toc\""]);
     XCTAssertTrue([page containsString:@"<p>Only text.</p>"]);
 }
 

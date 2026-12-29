@@ -37,7 +37,8 @@
     NSDictionary *settings = @{
         @"markdownManualRender": @NO, @"editorShowWordCount": @YES,
         @"extensionFencedCode": @YES, @"htmlSyntaxHighlighting": @YES,
-        @"htmlMathJax": @NO, @"htmlTaskList": @YES,
+        @"htmlMathJax": @NO, @"htmlTaskList": @YES, @"htmlRendersTOC": @NO,
+        @"extensionFootnotes": @YES,
         @"htmlCodeBlockAccessory": @(MPCodeBlockAccessoryNone),
         @"htmlMermaid": @NO, @"htmlGraphviz": @NO,
         @"editorSyncScrolling": @YES, @"htmlLineNumbers": @NO,
@@ -609,6 +610,40 @@
     editor.selectedRange = NSMakeRange(editor.string.length, 0);
     [editor doCommandBySelector:@selector(insertNewline:)];
     XCTAssertEqualObjects(editor.string, @"- [X] 已完成\n");
+}
+
+- (void)testOutlineMatchesRenderedHeadingsAndKeepsLiteralTitles
+{
+    MPPreferences.sharedInstance.htmlRendersTOC = YES;
+    [self openMarkdown:@"[TOC]\n\n### $1 & `item`\n\n###### [链接](https://example.com)\n\n"
+        @"Overview\n========\n\n> ## Quote[^1]\n\n## Last\n\n[^1]: footnote\n\n"
+        @"Text [toc] here\n\n```md\n[TOC]\n```\n"];
+    XCTAssertEqualObjects([self evaluate:@"Array.from(document.querySelectorAll('ul.toc a'),"
+        @" a => [a.hash, a.textContent])"], (@[
+            @[@"#toc_0", @"$1 & item"], @[@"#toc_1", @"链接"],
+            @[@"#toc_2", @"Overview"], @[@"#toc_3", @"Quote"], @[@"#toc_4", @"Last"]]));
+    XCTAssertEqualObjects([self evaluate:@"document.querySelectorAll('#fnref1').length"], @1);
+    XCTAssertEqualObjects([self evaluate:@"document.querySelectorAll('ul.toc li').length"], @5);
+    XCTAssertEqualObjects([self evaluate:@"document.querySelector('pre code').textContent"], @"[TOC]");
+    XCTAssertEqualObjects([self evaluate:@"document.querySelector('h6 a').href"], @"https://example.com/");
+    XCTAssertTrue([self.document.html containsString:@"Text [toc] here"]);
+    MPRenderer *renderer = [self.document valueForKey:@"renderer"];
+    NSString *exported = [renderer HTMLForExportWithStyles:NO highlighting:NO];
+    XCTAssertTrue([exported containsString:@"href=\"#toc_0\">$1 &amp; <code>item</code>"]);
+    XCTAssertTrue([exported containsString:@"href=\"#toc_4\">Last</a>"]);
+}
+
+- (void)testOutlineIsOptionalAndKeepsNestedContent
+{
+    NSString *quote = [@"> " stringByPaddingToLength:80 withString:@"> " startingAtIndex:0];
+    NSString *source = [NSString stringWithFormat:@"[toc]\n\n# Title\n\n%@Nested text\n", quote];
+    [self openMarkdown:source];
+    XCTAssertTrue([self.document.html containsString:@"[toc]"]);
+    XCTAssertFalse([self.document.html containsString:@"<ul class=\"toc\">"]);
+    XCTAssertTrue([self.document.html containsString:@"Nested text"]);
+    MPPreferences.sharedInstance.htmlRendersTOC = YES;
+    [self waitUntil:^BOOL{ return [self.document.html containsString:@"<ul class=\"toc\">"]; }];
+    XCTAssertTrue([self.document.html containsString:@"Nested text"]);
 }
 
 - (void)testTaskCheckboxesAndOrdinaryBrackets
