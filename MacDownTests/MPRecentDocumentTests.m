@@ -55,6 +55,63 @@
     }
 }
 
+- (void)testOpeningSeveralFilesThenAPipedDraftKeepsFilesUnedited
+{
+    self.continueAfterFailure = NO;
+    NSDocumentController *controller = NSDocumentController.sharedDocumentController;
+    NSFileManager *files = NSFileManager.defaultManager;
+    NSURL *folder = [files.temporaryDirectory URLByAppendingPathComponent:NSUUID.UUID.UUIDString
+                                                             isDirectory:YES];
+    XCTAssertTrue([files createDirectoryAtURL:folder withIntermediateDirectories:NO
+                                  attributes:nil error:NULL]);
+    NSMutableArray<MPDocument *> *documents = [NSMutableArray array];
+    @try
+    {
+        NSArray *names = @[@"带有空格 #1(2).md", @"保留?正文.md", @"百分%20号.md", @"继续打开.md"];
+        XCTestExpectation *opened = [self expectationWithDescription:@"打开多份文档"];
+        opened.expectedFulfillmentCount = names.count;
+        for (NSString *name in names)
+        {
+            NSURL *url = [folder URLByAppendingPathComponent:name];
+            NSString *text = [NSString stringWithFormat:@"# 测试 %@\n", name];
+            XCTAssertTrue([text writeToURL:url atomically:YES encoding:NSUTF8StringEncoding error:NULL]);
+            [controller openDocumentWithContentsOfURL:url display:YES
+                completionHandler:^(NSDocument *doc, BOOL alreadyOpen, NSError *error) {
+                    XCTAssertNil(error);
+                    XCTAssertFalse(alreadyOpen);
+                    XCTAssertNotNil(doc);
+                    [documents addObject:(MPDocument *)doc];
+                    [opened fulfill];
+                }];
+        }
+        [self waitForExpectationsWithTimeout:10 handler:nil];
+        MPDocument *draft = [controller openUntitledDocumentAndDisplay:YES error:NULL];
+        XCTAssertNotNil(draft);
+        [documents addObject:draft];
+        draft.markdown = @"# 管道输入\n\n**示例**";
+        NSDate *deadline = [NSDate dateWithTimeIntervalSinceNow:5];
+        while (!draft.html.length && deadline.timeIntervalSinceNow > 0)
+            [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.02]];
+        XCTAssertTrue([draft.html containsString:@"<strong>示例</strong>"]);
+        for (MPDocument *doc in documents)
+        {
+            if (doc == draft)
+                continue;
+            NSString *text = [NSString stringWithContentsOfURL:doc.fileURL
+                                                      encoding:NSUTF8StringEncoding error:NULL];
+            XCTAssertEqualObjects(doc.markdown, text);
+            XCTAssertFalse(doc.isDocumentEdited, @"%@", doc.displayName);
+            XCTAssertFalse(doc.windowForSheet.documentEdited, @"%@", doc.displayName);
+        }
+    }
+    @finally
+    {
+        for (MPDocument *doc in documents)
+            [doc close];
+        [files removeItemAtURL:folder error:NULL];
+    }
+}
+
 - (void)testFailedCreationDoesNotOverwriteFile
 {
     NSURL *url = [NSFileManager.defaultManager.temporaryDirectory
