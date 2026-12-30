@@ -64,15 +64,23 @@ def package_installer(app, info, image, identity, arm_only):
     for folder in (resources, executable.parent, contents / 'Helpers'):
         folder.mkdir(parents=True, exist_ok=True)
     identifier = info['CFBundleIdentifier'] + '.installer'
-    metadata = {key: info[key] for key in ('CFBundleVersion', 'CFBundleShortVersionString',
-                                          'LSMinimumSystemVersion', 'CFBundleIconFile')}
+    # 只编译安装程序需要的图标，保留外观变体和旧系统使用的 ICNS。
+    icon = info['CFBundleIconName']
+    icon_info = image.parent / 'installer-icon.plist'
+    run('xcrun', 'actool', '--platform', 'macosx', '--target-device', 'mac',
+        '--minimum-deployment-target', info['LSMinimumSystemVersion'],
+        '--app-icon', icon, '--output-partial-info-plist', icon_info,
+        '--compile', resources, Path('MacDown') / f'{icon}.icon')
+    with icon_info.open('rb') as f:
+        metadata = plistlib.load(f)
+    for key in ('CFBundleVersion', 'CFBundleShortVersionString', 'LSMinimumSystemVersion'):
+        metadata[key] = info[key]
     metadata.update(CFBundleIdentifier=identifier, CFBundleExecutable=executable.name,
                     CFBundlePackageType='APPL', CFBundleName=installer.stem,
                     CFBundleDevelopmentRegion='en', NSHighResolutionCapable=True)
     with (contents / 'Info.plist').open('wb') as f:
         plistlib.dump(metadata, f)
     run('ditto', app, contents / 'Helpers' / app.name)
-    run('ditto', app / 'Contents/Resources/AppIcon.icns', resources / 'AppIcon.icns')
     for locale in tools.glob('*.lproj'):
         run('ditto', locale, resources / locale.name)
     slices = []

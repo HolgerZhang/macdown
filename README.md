@@ -23,7 +23,7 @@ MacDown+ 支持 macOS 12 及以上版本。M 系列 Mac 选 `arm64.dmg`，Intel 
 
 ## 构建与测试
 
-需要完整的 Xcode、Git、CocoaPods、Node.js 和 npm。此次验证环境为 Apple Silicon、macOS 27.3、Xcode 27.1、CocoaPods 1.17.0、Node.js 24 和 npm 11。保留主仓库的完整历史，只有 Prism 子模块使用浅检出。
+需要包含 Icon Composer 的完整 Xcode、Git、CocoaPods、Node.js 和 npm。此次验证环境为 Apple Silicon、macOS 27.3、Xcode 27.1、CocoaPods 1.17.0、Node.js 24 和 npm 11。保留主仓库的完整历史，只有 Prism 子模块使用浅检出。
 
 ```sh
 git clone --branch modernize/arm64 https://github.com/HolgerZhang/macdown.git

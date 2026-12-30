@@ -23,7 +23,7 @@ If MacDown is already installed, choose **Replace** to upgrade and keep your set
 
 ## Build and test
 
-Install the full Xcode app, Git, CocoaPods, Node.js and npm. The verification environment used Apple Silicon, macOS 27.3, Xcode 27.1, CocoaPods 1.17.0, Node.js 24 and npm 11. Keep the full project history. Only the Prism submodule uses a shallow checkout.
+Install Xcode with Icon Composer, Git, CocoaPods, Node.js and npm. The verification environment used Apple Silicon, macOS 27.3, Xcode 27.1, CocoaPods 1.17.0, Node.js 24 and npm 11. Keep the full project history. Only the Prism submodule uses a shallow checkout.
 
 ```sh
 git clone --branch modernize/arm64 https://github.com/HolgerZhang/macdown.git

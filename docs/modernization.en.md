@@ -75,6 +75,8 @@ Build/installer-test "Build/$version/arm64/MacDown+.app"
 
 ## Packaging and updates
 
+The app and installer share [AppIcon.icon](../MacDown/AppIcon.icon). Use [Apple Icon Composer](https://developer.apple.com/documentation/xcode/creating-your-app-icon-using-icon-composer) to edit the two SVG layers in one group, the M and the plus sign with a pointed lower tip. Check light, dark and small previews after changes. Xcode and the installer packaging script each compile the icon into appearance variants and an ICNS for older systems.
+
 On a maintainer’s Mac configured with a Developer ID Application certificate and the project’s Sparkle signing key, run `python3 Tools/build_for_release.py`. Use `--identity` with the full certificate name if multiple identities are available. The script builds a universal app and creates the Apple Silicon variant by retaining arm64 from that build. It signs each app from the innermost components outward, creates ZIP archives and signs each archive separately with Sparkle. For each architecture the script builds an installer, embeds the corresponding signed app and signs both the installer and the read-only disk image.
 
 | Archive | Architectures | Local app |

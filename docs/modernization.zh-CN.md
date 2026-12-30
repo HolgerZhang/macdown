@@ -75,6 +75,8 @@ Build/installer-test "Build/$version/arm64/MacDown+.app"
 
 ## 打包与更新
 
+主应用和安装程序共用 [AppIcon.icon](../MacDown/AppIcon.icon)。用 [Apple Icon Composer](https://developer.apple.com/documentation/xcode/creating-your-app-icon-using-icon-composer) 编辑同组的 M 和短尖加号两个 SVG 图层。修改后检查浅色、深色和小尺寸预览。Xcode 和安装程序的打包脚本分别编译图标，生成外观资源和兼容旧系统的 ICNS。
+
 在配置好 Developer ID Application 和项目 Sparkle 签名密钥的维护者电脑上执行 `python3 Tools/build_for_release.py`。如果有多个证书，用 `--identity` 指定完整名称。脚本先构建通用应用，然后从同一产物为 Apple Silicon 保留 arm64 架构。两份应用分别从嵌套组件向外签名，创建 ZIP 并用 Sparkle 独立签名。脚本为每种架构编译安装程序，将对应的已签名应用嵌入其中，分别签名安装程序和只读 DMG。
 
 | 包 | 可执行架构 | 本地应用路径 |

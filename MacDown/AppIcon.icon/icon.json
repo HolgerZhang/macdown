@@ -1,0 +1,23 @@
+{
+  "fill" : {
+    "linear-gradient" : [
+      "extended-srgb:0.24314,0.85490,0.86275,1.00000",
+      "extended-srgb:0.09412,0.54902,0.80784,1.00000"
+    ]
+  },
+  "groups" : [
+    {
+      "layers" : [
+        { "image-name" : "M.svg", "name" : "M" },
+        { "image-name" : "PlusDown.svg", "name" : "Plus Down" }
+      ],
+      "name" : "MacDown+",
+      "shadow" : { "kind" : "neutral", "opacity" : 0.5 },
+      "specular" : true,
+      "translucency" : { "enabled" : true, "value" : 0.5 }
+    }
+  ],
+  "supported-platforms" : {
+    "squares" : [ "macOS" ]
+  }
+}
