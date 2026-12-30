@@ -11,15 +11,7 @@ function get_short_version() {
     printf '%s-0d%s\n' "$(date +%y.%m.%d)" "$serial"
 }
 
-# 维护分支从上游第 1111 次提交分出。Sparkle 只比较数字构建号。
+# 应用、Quick Look 与命令行使用同一个整数构建号，供 Sparkle 比较。
 function get_bundle_version() {
-    local base count ahead
-    base=$(git merge-base HEAD 3e2a2bf101c2 2>/dev/null || echo HEAD)
-    count=$(git rev-list --count "$base") || return 1
-    ahead=$(git rev-list --count "$base"..HEAD) || return 1
-    if [ "$ahead" = 0 ]; then
-        echo "$count"
-    else
-        echo "$count.$ahead"
-    fi
+    git rev-list --count HEAD
 }

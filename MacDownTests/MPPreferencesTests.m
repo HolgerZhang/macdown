@@ -7,6 +7,7 @@
 //
 
 #import <XCTest/XCTest.h>
+#import <Sparkle/SUStandardVersionComparator.h>
 #import "MPPreferences.h"
 #import "MPUtilities.h"
 #import "MPGlobals.h"
@@ -68,6 +69,19 @@
     NSFont *result = [self.preferences.editorBaseFont copy];
     XCTAssertEqualObjects(font, result,
                           @"Preferences not preserving font info correctly.");
+}
+
+- (void)testSparkleRecognizesTheTransitionToIntegerBuilds
+{
+    NSString *build = NSBundle.mainBundle.infoDictionary[@"CFBundleVersion"];
+    XCTAssertEqualObjects(build, [NSString stringWithUTF8String:kMPApplicationBundleVersion]);
+    XCTAssertEqualObjects(build, (@(build.integerValue).stringValue));
+    SUStandardVersionComparator *comparator = SUStandardVersionComparator.defaultComparator;
+    XCTAssertEqual([comparator compareVersion:@"1111.11" toVersion:build], NSOrderedAscending);
+    XCTAssertEqual([comparator compareVersion:build toVersion:@"1111.11"], NSOrderedDescending);
+    XCTAssertEqual([comparator compareVersion:build toVersion:build], NSOrderedSame);
+    NSString *next = [NSString stringWithFormat:@"%ld", (long)build.integerValue + 1];
+    XCTAssertEqual([comparator compareVersion:build toVersion:next], NSOrderedAscending);
 }
 
 - (void)testSparkleFeedSelection
