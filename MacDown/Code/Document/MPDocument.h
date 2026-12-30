@@ -19,4 +19,6 @@
 @property (nonatomic, readwrite) NSString *markdown;
 @property (nonatomic, readonly) NSString *html;
 
+- (void)showNavigatorForFolder:(NSURL *)folder;
+
 @end

@@ -120,7 +120,10 @@ NS_INLINE NSString *MPGetHTML(
     });
     NSCAssert(f.length, @"Could not read template");
 
+    NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
     NSDictionary *context = @{
+        @"wrapCode": @([defaults boolForKey:@"wrapCode"]),
+        @"pageBreaks": @([defaults boolForKey:@"pdfPageBreaks"]),
         @"title": title ? title : @"",
         @"styleTags": styleTags ? styleTags : @[],
         @"body": body ? body : @"",
@@ -197,6 +200,9 @@ static NSIndexSet *MPScrollReferenceOffsets(NSString *markdown, NSUInteger offse
 
 @property (copy) NSArray<NSString *> *currentLanguages;
 @property NSUInteger parseRevision;
+@property BOOL foldFrontMatter;
+@property BOOL wrapCode;
+@property BOOL pageBreaks;
 @property (readonly) NSArray *baseStylesheets;
 @property (readonly) NSArray *prismStylesheets;
 @property (readonly) NSArray *prismScripts;
@@ -431,6 +437,12 @@ NS_INLINE hoedown_buffer *language_addition(
 
 #pragma mark - Public
     
+- (void)cancelPendingParse
+{
+    ++self.parseRevision;
+    [self.parseQueue cancelAllOperations];
+}
+
 - (void)parseAndRenderNow
 {
     // 在主线程取得一次完整快照，后台解析时不读编辑器和偏好设置。
@@ -440,9 +452,10 @@ NS_INLINE hoedown_buffer *language_addition(
     int extensions = self.extensions = [delegate rendererExtensions:self];
     BOOL smartypants = self.smartypants = [delegate rendererHasSmartyPants:self];
     BOOL frontMatter = self.frontMatter = [delegate rendererDetectsFrontMatter:self];
+    BOOL fold = self.foldFrontMatter = [NSUserDefaults.standardUserDefaults boolForKey:@"foldFrontMatter"];
     BOOL toc = self.TOC = [delegate rendererRendersTOC:self];
-    NSUInteger revision = ++self.parseRevision;
-    [self.parseQueue cancelAllOperations];
+    [self cancelPendingParse];
+    NSUInteger revision = self.parseRevision;
     __weak typeof(self) weakSelf = self;
     [self.parseQueue addOperationWithBlock:^{
         NSString *markdown = source;
@@ -451,6 +464,11 @@ NS_INLINE hoedown_buffer *language_addition(
         if (frontMatter)
         {
             front = [[markdown frontMatter:&offset] HTMLTable];
+            if (fold && front.length)
+            {
+                NSString *title = NSLocalizedString(@"YAML front matter", @"Collapsible YAML metadata");
+                front = [NSString stringWithFormat:@"<details class=\"front-matter\"><summary>%@</summary>%@</details>",title,front];
+            }
             markdown = [markdown substringFromIndex:offset];
         }
         NSMutableArray *languages = [NSMutableArray array];
@@ -489,9 +507,12 @@ NS_INLINE hoedown_buffer *language_addition(
 
 - (void)renderIfPreferencesChanged
 {
-    BOOL changed = NO;
+    NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+    BOOL changed = self.wrapCode != [defaults boolForKey:@"wrapCode"] ||
+                   self.pageBreaks != [defaults boolForKey:@"pdfPageBreaks"];
     id<MPRendererDelegate> d = self.delegate;
-    if ([d rendererExtensions:self] != self.extensions
+    if (self.foldFrontMatter != [defaults boolForKey:@"foldFrontMatter"] ||
+        [d rendererExtensions:self] != self.extensions
             || [d rendererHasSmartyPants:self] != self.smartypants
             || [d rendererRendersTOC:self] != self.TOC
             || [d rendererDetectsFrontMatter:self] != self.frontMatter)
@@ -536,6 +557,8 @@ NS_INLINE hoedown_buffer *language_addition(
     NSString *html = MPGetHTML(
         title, self.currentHtml, self.stylesheets, MPAssetEmbedded,
         @[], MPAssetNone);
+    self.wrapCode = [NSUserDefaults.standardUserDefaults boolForKey:@"wrapCode"];
+    self.pageBreaks = [NSUserDefaults.standardUserDefaults boolForKey:@"pdfPageBreaks"];
     [delegate renderer:self didProduceHTMLOutput:html];
 
     self.styleName = [delegate rendererStyleName:self];

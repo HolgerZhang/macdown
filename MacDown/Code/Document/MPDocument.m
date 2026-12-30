@@ -8,6 +8,8 @@
 //
 
 #import "MPDocument.h"
+#import "MPExport.h"
+#import "MacDownPlus-Swift.h"
 #import <WebKit/WebKit.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #import <JJPluralForm/JJPluralForm.h>
@@ -70,7 +72,8 @@ NS_INLINE NSSet *MPEditorPreferencesToObserve(void)
             @"editorWidthLimited", @"editorMaximumWidth", @"editorLineSpacing",
             @"editorOnRight", @"previewZoomRelativeToBaseFontSize",
             @"editorStyleName", @"editorShowWordCount",
-            @"editorScrollsPastEnd", @"editorSyncScrolling", nil
+            @"editorScrollsPastEnd", @"editorSyncScrolling",
+            @"editorLineNumbers", @"showInvisibles", nil
         ];
     });
     return keys;
@@ -172,6 +175,16 @@ typedef NS_ENUM(NSUInteger, MPWordCountType) {
 @property (strong) MPRenderer *renderer;
 @property CGFloat previousSplitRatio;
 @property BOOL manualRender;
+@property (copy) NSString *activeEditorTheme;
+@property BOOL adaptive;
+@property BOOL darkPalette;
+@property BOOL scriptDark;
+@property CGFloat zoom;
+@property (strong) MPNavigator *navigator;
+@property (weak) NSView *navigatorView;
+@property (weak) IBOutlet NSLayoutConstraint *navigationInset;
+@property (copy) NSArray<NSNumber *> *headingOffsets;
+@property (strong) MPPreviewSearch *searchBar;
 @property (strong) NSMutableArray<dispatch_block_t> *pendingHTML;
 @property (strong) NSMutableArray<dispatch_block_t> *pendingPrint;
 @property BOOL scrollRefreshScheduled;
@@ -247,7 +260,7 @@ typedef NS_ENUM(NSUInteger, MPWordCountType) {
 {
     if (self.preferences.markdownManualRender)
         return NO;
-    return (self.previewVisible || self.preferences.editorShowWordCount);
+    return (self.previewVisible || self.navigator || self.preferences.editorShowWordCount);
 }
 
 - (void)setTotalWords:(NSUInteger)value
@@ -298,6 +311,7 @@ typedef NS_ENUM(NSUInteger, MPWordCountType) {
 
     self.isPreviewReady = NO;
     self.previousSplitRatio = -1.0;
+    self.zoom = 1;
     
     return self;
 }
@@ -317,6 +331,8 @@ typedef NS_ENUM(NSUInteger, MPWordCountType) {
     NSString *autosaveName = kMPDefaultAutosaveName;
     if (self.fileURL)
         autosaveName = self.fileURL.absoluteString;
+    if ([defaults boolForKey:@"openInTabs"])
+        controller.window.tabbingMode = NSWindowTabbingModePreferred;
     controller.window.frameAutosaveName = autosaveName;
     self.autosaveName = autosaveName;
 
@@ -368,6 +384,8 @@ typedef NS_ENUM(NSUInteger, MPWordCountType) {
     self.preview = preview;
 
     NSNotificationCenter *center = [NSNotificationCenter defaultCenter];
+    [center addObserver:self selector:@selector(scheduleExternalReload:)
+                   name:NSApplicationDidBecomeActiveNotification object:NSApp];
     [center addObserver:self selector:@selector(editorTextDidChange:)
                    name:NSTextDidChangeNotification object:self.editor];
     [center addObserver:self selector:@selector(userDefaultsDidChange:)
@@ -382,6 +400,7 @@ typedef NS_ENUM(NSUInteger, MPWordCountType) {
                    name:MPDidRequestEditorSetupNotification object:nil];
     [center addObserver:self selector:@selector(didRequestPreviewReload:)
                    name:MPDidRequestPreviewRenderNotification object:nil];
+    [NSApp addObserver:self forKeyPath:@"effectiveAppearance" options:0 context:NULL];
     self.needsToUnregister = YES;
 
     self.wordsMenuItem = [[NSMenuItem alloc] initWithTitle:@"" action:NULL
@@ -406,7 +425,14 @@ typedef NS_ENUM(NSUInteger, MPWordCountType) {
     // can have the correct dimention for size-limiting and stuff. See
     // https://github.com/uranusjr/macdown/issues/236
     [[NSOperationQueue mainQueue] addOperationWithBlock:^{
+        if (!self.needsToUnregister)
+            return;
         [self setupEditor:nil];
+        NSInteger layout = [defaults integerForKey:@"openLayout"];
+        if (layout == 1 && (!self.previewVisible || !self.editorVisible))
+            [self setSplitViewDividerLocation:0.5];
+        if ((layout == 2 && self.previewVisible) || (layout == 3 && self.editorVisible))
+            [self toggleSplitterCollapsingEditorPane:layout == 3];
         [self redrawDivider];
         [self reloadFromLoadedString];
     }];
@@ -432,6 +458,11 @@ typedef NS_ENUM(NSUInteger, MPWordCountType) {
         self.needsToUnregister = NO;
 
         // Need to cleanup these so that callbacks won't crash the app.
+        [NSObject cancelPreviousPerformRequestsWithTarget:self];
+        if (self.searchBar.view.window) [self.searchBar hide];
+        self.searchBar = nil;
+        self.navigator = nil;
+        [NSApp removeObserver:self forKeyPath:@"effectiveAppearance"];
         [self.highlighter deactivate];
         self.highlighter.targetTextView = nil;
         self.highlighter = nil;
@@ -664,6 +695,19 @@ typedef NS_ENUM(NSUInteger, MPWordCountType) {
 {
     BOOL result = [super validateUserInterfaceItem:item];
     SEL action = item.action;
+    if (action == @selector(toggleLineNumbers:) || action == @selector(toggleInvisibles:) ||
+        action == @selector(toggleNavigator:))
+    {
+        BOOL checked = action == @selector(toggleNavigator:) ? self.navigator != nil :
+            [NSUserDefaults.standardUserDefaults boolForKey:
+                action == @selector(toggleLineNumbers:) ? @"editorLineNumbers" : @"showInvisibles"];
+        if ([(id)item isKindOfClass:NSMenuItem.class])
+            ((NSMenuItem *)item).state = checked ? NSControlStateValueOn : NSControlStateValueOff;
+        return YES;
+    }
+    if (action == @selector(zoomDocumentIn:) || action == @selector(zoomDocumentOut:) ||
+        action == @selector(zoomDocumentActual:) || action == @selector(goToSourceLine:) ||
+        action == @selector(findInPreview:)) return YES;
     if (action == @selector(toggleToolbar:))
     {
         NSMenuItem *it = ((NSMenuItem *)item);
@@ -843,6 +887,7 @@ typedef NS_ENUM(NSUInteger, MPWordCountType) {
 
 - (void)previewDidFinishLoadingContent
 {
+    [self updateOutline];
     [self scaleWebview];
     if (self.preferences.editorSyncScrolling)
         [self invalidateScrollPositions];
@@ -976,7 +1021,7 @@ typedef NS_ENUM(NSUInteger, MPWordCountType) {
 
 - (NSString *)rendererStyleName:(MPRenderer *)renderer
 {
-    return self.preferences.htmlStyleName;
+    return [MPThemes current:1];
 }
 
 - (BOOL)rendererDetectsFrontMatter:(MPRenderer *)renderer
@@ -1011,13 +1056,15 @@ typedef NS_ENUM(NSUInteger, MPWordCountType) {
 
 - (NSString *)rendererHighlightingThemeName:(MPRenderer *)renderer
 {
-    return self.preferences.htmlHighlightingThemeName;
+    return [MPThemes current:2];
 }
 
 - (void)updatePreviewScripts:(NSArray<NSURL *> *)urls
 {
-    if ([self.previewScriptURLs isEqualToArray:urls])
+    BOOL dark = MPThemes.followsPalette && MPThemes.isDark;
+    if (self.scriptDark == dark && [self.previewScriptURLs isEqualToArray:urls])
         return;
+    self.scriptDark = dark;
     self.previewScriptURLs = urls;
     WKUserContentController *content = self.preview.configuration.userContentController;
     [content removeAllUserScripts];
@@ -1027,6 +1074,8 @@ typedef NS_ENUM(NSUInteger, MPWordCountType) {
             injectionTime:WKUserScriptInjectionTimeAtDocumentEnd
             forMainFrameOnly:YES inContentWorld:WKContentWorld.defaultClientWorld]];
     };
+    if (dark)
+        addScript(@"window.macDownDark = true;");
     addScript(@"window.Prism = {manual: true};"
               @"window.addEventListener('scroll', () => {"
               @"window.webkit.messageHandlers.previewScroll.postMessage(window.scrollY);"
@@ -1056,16 +1105,87 @@ typedef NS_ENUM(NSUInteger, MPWordCountType) {
 
 #pragma mark - Notification handler
 
+- (void)presentedItemDidChange
+{
+    [super presentedItemDidChange];
+    dispatch_async(dispatch_get_main_queue(), ^{ [self scheduleExternalReload:nil]; });
+}
+
+- (void)scheduleExternalReload:(NSNotification *)notification
+{
+    if (!self.needsToUnregister || !self.fileURL.isFileURL ||
+        ![NSUserDefaults.standardUserDefaults boolForKey:@"reloadExternal"]) return;
+    [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(reloadExternalFile) object:nil];
+    [self performSelector:@selector(reloadExternalFile) withObject:nil afterDelay:0.15];
+}
+
+- (void)reloadExternalFile
+{
+    NSURL *url = self.fileURL;
+    if (!self.needsToUnregister || !url.isFileURL || !self.fileType ||
+        ![NSUserDefaults.standardUserDefaults boolForKey:@"reloadExternal"]) return;
+    NSDate *date = [NSFileManager.defaultManager attributesOfItemAtPath:url.path error:nil].fileModificationDate;
+    if (!date || [date isEqual:self.fileModificationDate]) return;
+    // Leave edit conflicts to NSDocument. Never discard local changes or IME composition.
+    if (self.isDocumentEdited || self.hasUnautosavedChanges || self.editor.hasMarkedText) return;
+    NSRange selection = self.editor.selectedRange;
+    NSClipView *clip = self.editor.enclosingScrollView.contentView;
+    NSPoint origin = clip.bounds.origin;
+    NSError *error = nil;
+    if (![self revertToContentsOfURL:url ofType:self.fileType error:&error])
+    {
+        NSLog(@"Unable to reload document: %@",error.localizedDescription);
+        return;
+    }
+    NSUInteger pos = MIN(selection.location,self.editor.string.length);
+    self.editor.selectedRange = NSMakeRange(pos, MIN(selection.length,self.editor.string.length-pos));
+    NSRect bounds = clip.bounds;
+    bounds.origin = origin;
+    [clip scrollToPoint:[clip constrainBoundsRect:bounds].origin];
+}
+
+- (void)renderAfterEditing
+{
+    if (self.needsHtml && !self.renderer.hasCurrentHTML)
+        [self.renderer parseAndRenderNow];
+}
+
 - (void)editorTextDidChange:(NSNotification *)notification
 {
-    if (self.needsHtml || self.pendingHTML.count || self.pendingPrint.count)
+    [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(renderAfterEditing) object:nil];
+    if (self.pendingHTML.count || self.pendingPrint.count)
         [self.renderer parseAndRenderNow];
-    else
+    else if (!self.needsHtml)
         [self invalidateScrollPositions];
+    else if (self.editor.string.length >= 64 * 1024)
+    {
+        // Coalesce typing bursts before copying the entire source to the parser.
+        [self.renderer cancelPendingParse];
+        [self performSelector:@selector(renderAfterEditing) withObject:nil afterDelay:0.12];
+    }
+    else
+        [self.renderer parseAndRenderNow];
+}
+
+- (void)refreshAppearance
+{
+    BOOL dark = MPThemes.followsPalette && MPThemes.isDark;
+    if (self.adaptive == MPThemes.followsPalette && self.darkPalette == dark &&
+        [self.activeEditorTheme isEqual:[MPThemes current:0]])
+        return;
+    BOOL changed = self.darkPalette != dark;
+    [self setupEditor:@"editorStyleName"];
+    [self redrawDivider];
+    if (changed)
+        [self.renderer render];
+    else
+        [self.renderer renderIfPreferencesChanged];
 }
 
 - (void)userDefaultsDidChange:(NSNotification *)notification
 {
+    if (self.needsToUnregister && self.highlighter.isActive)
+        [self refreshAppearance];
     MPRenderer *renderer = self.renderer;
 
     // Force update if we're switching from manual to auto, or renderer settings
@@ -1098,6 +1218,8 @@ typedef NS_ENUM(NSUInteger, MPWordCountType) {
 
 - (void)editorBoundsDidChange:(NSNotification *)notification
 {
+    if (self.editor.enclosingScrollView.hasVerticalRuler)
+        self.editor.enclosingScrollView.verticalRulerView.needsDisplay = YES;
     [self syncScrollers];
 }
 
@@ -1118,6 +1240,12 @@ typedef NS_ENUM(NSUInteger, MPWordCountType) {
 - (void)observeValueForKeyPath:(NSString *)keyPath ofObject:(id)object
                         change:(NSDictionary *)change context:(void *)context
 {
+    if (object == NSApp)
+    {
+        if (self.needsToUnregister && MPThemes.followsPalette)
+            [self refreshAppearance];
+        return;
+    }
     if (object == self.editor)
     {
         if (!self.highlighter.isActive)
@@ -1135,6 +1263,159 @@ typedef NS_ENUM(NSUInteger, MPWordCountType) {
             [self setupEditor:keyPath];
         [self redrawDivider];
     }
+}
+
+
+#pragma mark - Editing and navigation
+
+- (void)toggleLineNumbers:(id)sender
+{
+    NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+    [defaults setBool:![defaults boolForKey:@"editorLineNumbers"] forKey:@"editorLineNumbers"];
+}
+
+- (void)toggleInvisibles:(id)sender
+{
+    NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+    [defaults setBool:![defaults boolForKey:@"showInvisibles"] forKey:@"showInvisibles"];
+}
+
+- (void)goToSourceLine:(id)sender
+{
+    NSAlert *alert = [NSAlert new];
+    alert.messageText = NSLocalizedString(@"Go to Line", nil);
+    alert.informativeText = [NSString stringWithFormat:@"1 – %lu",(unsigned long)self.editor.sourceLines.count];
+    NSTextField *input = [[NSTextField alloc] initWithFrame:NSMakeRect(0,0,230,25)];
+    alert.accessoryView = input;
+    alert.window.initialFirstResponder = input;
+    [alert addButtonWithTitle:NSLocalizedString(@"Go",nil)];
+    [alert addButtonWithTitle:NSLocalizedString(@"Cancel",nil)];
+    [alert beginSheetModalForWindow:self.windowForSheet completionHandler:^(NSModalResponse response) {
+        if (response != NSAlertFirstButtonReturn) return;
+        if (!self.editorVisible) [self toggleEditorPane:nil];
+        if (![self.editor goToLine:input.integerValue]) NSBeep();
+    }];
+}
+
+- (void)changeZoom:(CGFloat)factor
+{
+    self.zoom = MIN(4,MAX(0.5,factor));
+    [self setupEditor:@"editorBaseFontInfo"];
+}
+
+- (void)zoomDocumentIn:(id)sender { [self changeZoom:self.zoom + 0.1]; }
+- (void)zoomDocumentOut:(id)sender { [self changeZoom:self.zoom - 0.1]; }
+- (void)zoomDocumentActual:(id)sender { [self changeZoom:1]; }
+
+- (void)findInPreview:(id)sender
+{
+    if (!self.previewVisible) [self togglePreviewPane:nil];
+    if (!self.searchBar) self.searchBar = [MPPreviewSearch new];
+    [self.searchBar show:self.preview];
+}
+
+- (void)performFindPanelAction:(NSMenuItem *)item
+{
+    if (!self.previewVisible || [self.windowForSheet.firstResponder isEqual:self.editor])
+    {
+        [self.editor performFindPanelAction:item];
+        return;
+    }
+    if (!self.searchBar.view.window)
+        [self findInPreview:nil];
+    else if (item.tag == NSTextFinderActionNextMatch || item.tag == NSTextFinderActionPreviousMatch)
+        [self.searchBar find:item.tag == NSTextFinderActionPreviousMatch];
+    else
+        [self findInPreview:nil];
+}
+
+- (void)jumpToHeading:(NSInteger)index
+{
+    if (index < 0 || (NSUInteger)index >= self.headingOffsets.count || !self.renderer.hasCurrentHTML)
+        return;
+    NSNumber *offset = self.headingOffsets[index];
+    if (self.editorVisible && offset.unsignedIntegerValue < self.editor.string.length)
+    {
+        self.editor.selectedRange = NSMakeRange(offset.unsignedIntegerValue,0);
+        [self.editor scrollRangeToVisible:self.editor.selectedRange];
+    }
+    NSString *js = [NSString stringWithFormat:
+        @"document.querySelectorAll('h1,h2,h3,h4,h5,h6')[%ld]?.scrollIntoView()", (long)index];
+    [self.preview evaluateJavaScript:js completionHandler:nil];
+}
+
+- (void)updateOutline
+{
+    if (!self.navigator || !self.isPreviewReady || !self.renderer.hasCurrentHTML) return;
+    WKNavigation *navigation = self.previewNavigation;
+    NSString *js = @"Array.from(document.querySelectorAll('h1,h2,h3,h4,h5,h6'),"
+        @"e=>({title:e.textContent.trim(),level:Number(e.tagName[1])}))";
+    __weak typeof(self) weakSelf = self;
+    [self.preview evaluateJavaScript:js completionHandler:^(NSArray *rows,NSError *error) {
+        typeof(self) doc = weakSelf;
+        if (!doc || navigation != doc.previewNavigation || ![rows isKindOfClass:NSArray.class]) return;
+        NSMutableArray *offsets = [NSMutableArray array];
+        NSString *source = doc.renderer.renderedMarkdown;
+        [doc.renderer.scrollReferenceOffsets enumerateIndexesUsingBlock:^(NSUInteger idx, BOOL *stop) {
+            if (idx < source.length && [source characterAtIndex:idx] != '!')
+                [offsets addObject:@(idx)];
+        }];
+        // Without an exact source mapping (e.g. raw HTML) still navigate the rendered heading.
+        if (offsets.count != rows.count)
+        {
+            [offsets removeAllObjects];
+            for (NSUInteger i = 0; i < rows.count; ++i) [offsets addObject:@(NSNotFound)];
+        }
+        doc.headingOffsets = offsets;
+        [doc.navigator update:rows];
+    }];
+}
+
+- (void)showNavigatorForFolder:(NSURL *)folder
+{
+    if (!self.navigator)
+    {
+        __weak typeof(self) weakSelf = self;
+        self.navigator = [[MPNavigator alloc] initWithJump:^(NSInteger index) {
+            [weakSelf jumpToHeading:index];
+        } open:^(NSURL *url, NSURL *root) {
+            [NSDocumentController.sharedDocumentController openDocumentWithContentsOfURL:url display:YES
+                completionHandler:^(NSDocument *document, BOOL wasOpen, NSError *error) {
+                    if (error) [NSApp presentError:error];
+                    else if ([document isKindOfClass:MPDocument.class])
+                        [(MPDocument *)document showNavigatorForFolder:root];
+                }];
+        }];
+        NSView *view = [self.navigator makeView];
+        NSView *parent = self.splitView.superview;
+        view.translatesAutoresizingMaskIntoConstraints = NO;
+        [parent addSubview:view];
+        self.navigatorView = view;
+        self.navigationInset.constant = 222;
+        [NSLayoutConstraint activateConstraints:@[
+            [view.leadingAnchor constraintEqualToAnchor:parent.leadingAnchor],
+            [view.trailingAnchor constraintEqualToAnchor:self.splitView.leadingAnchor],
+            [view.topAnchor constraintEqualToAnchor:parent.topAnchor],
+            [view.bottomAnchor constraintEqualToAnchor:parent.bottomAnchor]
+        ]];
+        if (self.renderer.hasCurrentHTML) [self updateOutline];
+        else [self.renderer parseAndRenderNow];
+    }
+    if (folder) [self.navigator setRoot:folder];
+    else [self.navigator outline];
+}
+
+- (void)toggleNavigator:(id)sender
+{
+    if (!self.navigator)
+    {
+        [self showNavigatorForFolder:nil];
+        return;
+    }
+    [self.navigatorView removeFromSuperview];
+    self.navigator = nil;
+    self.navigationInset.constant = 0;
+    self.headingOffsets = nil;
 }
 
 
@@ -1161,7 +1442,7 @@ typedef NS_ENUM(NSUInteger, MPWordCountType) {
 
     MPExportPanelAccessoryViewController *controller =
         [[MPExportPanelAccessoryViewController alloc] init];
-    controller.stylesIncluded = self.preferences.htmlStyleName.length > 0;
+    controller.stylesIncluded = [MPThemes current:1].length > 0;
     controller.highlightingIncluded = self.preferences.htmlSyntaxHighlighting;
     panel.accessoryView = controller.view;
 
@@ -1195,12 +1476,9 @@ typedef NS_ENUM(NSUInteger, MPWordCountType) {
         if (result != NSModalResponseOK)
             return;
 
-        NSDictionary *settings = @{
-            NSPrintJobDisposition: NSPrintSaveJob,
-            NSPrintJobSavingURL: panel.URL,
-        };
-        [self printDocumentWithSettings:settings showPrintPanel:NO delegate:nil
-                       didPrintSelector:NULL contextInfo:NULL];
+        [self exportPDFToURL:panel.URL replaceExisting:YES completion:^(NSError *error) {
+            if (error) [self presentError:error];
+        }];
     }];
 }
 
@@ -1431,6 +1709,11 @@ typedef NS_ENUM(NSUInteger, MPWordCountType) {
 
 - (void)setupEditor:(NSString *)changedKey
 {
+    BOOL markers = [changedKey isEqualToString:@"editorLineNumbers"] ||
+        [changedKey isEqualToString:@"showInvisibles"];
+    if (!changedKey || markers)
+        [self.editor updateMarkers];
+    if (markers) return;
     [self.highlighter deactivate];
 
     if (!changedKey || [changedKey isEqualToString:@"extensionFootnotes"])
@@ -1457,6 +1740,8 @@ typedef NS_ENUM(NSUInteger, MPWordCountType) {
         style.lineSpacing = self.preferences.editorLineSpacing;
         self.editor.defaultParagraphStyle = [style copy];
         NSFont *font = [self.preferences.editorBaseFont copy];
+        if (font && self.zoom != 1)
+            font = [NSFont fontWithName:font.fontName size:font.pointSize * self.zoom];
         if (font)
             self.editor.font = font;
         self.editor.textColor = nil;
@@ -1464,7 +1749,9 @@ typedef NS_ENUM(NSUInteger, MPWordCountType) {
         self.highlighter.styles = nil;
         [self.highlighter readClearTextStylesFromTextView];
 
-        NSString *themeName = [self.preferences.editorStyleName copy];
+        self.adaptive = MPThemes.followsPalette;
+        self.darkPalette = self.adaptive && MPThemes.isDark;
+        NSString *themeName = self.activeEditorTheme = [MPThemes current:0];
         if (themeName.length)
         {
             NSString *path = MPThemePathForName(themeName);
@@ -1472,7 +1759,8 @@ typedef NS_ENUM(NSUInteger, MPWordCountType) {
             [self.highlighter applyStylesFromStylesheet:themeString
                                        withErrorHandler:
                 ^(NSArray *errorMessages) {
-                    self.preferences.editorStyleName = nil;
+                    if (!self.adaptive)
+                        self.preferences.editorStyleName = nil;
                 }];
         }
 
@@ -1486,7 +1774,7 @@ typedef NS_ENUM(NSUInteger, MPWordCountType) {
         NSColor *background = [self.editor.backgroundColor
             colorUsingColorSpace:NSColorSpace.sRGBColorSpace];
         BOOL dark = background.alphaComponent > 0 && background.brightnessComponent <= 0.5;
-        self.windowForSheet.appearance = dark
+        self.windowForSheet.appearance = !self.adaptive && dark
             ? [NSAppearance appearanceNamed:NSAppearanceNameDarkAqua] : nil;
     }
     
@@ -1620,7 +1908,7 @@ typedef NS_ENUM(NSUInteger, MPWordCountType) {
 {
     if (!self.preferences.previewZoomRelativeToBaseFontSize)
     {
-        self.preview.pageZoom = 1;
+        self.preview.pageZoom = self.zoom;
         return;
     }
 
@@ -1631,7 +1919,7 @@ typedef NS_ENUM(NSUInteger, MPWordCountType) {
     static const CGFloat defaultSize = 14.0;
     CGFloat scale = fontSize / defaultSize;
 
-    self.preview.pageZoom = scale;
+    self.preview.pageZoom = scale * self.zoom;
 }
 
 - (void)invalidateScrollPositions

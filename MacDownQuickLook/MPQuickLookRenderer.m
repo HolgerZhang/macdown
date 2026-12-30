@@ -3,6 +3,22 @@
 #import "MPMarkdownHTML.h"
 
 
+// An extension can outlive its original .app during an update.
+static NSString *MPPreviewTemplate(void)
+{
+    static const unsigned char bytes[] = {
+#include "MPQuickLookTemplate.inc"
+    };
+    static NSString *page;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        page = [[NSString alloc] initWithBytes:bytes length:sizeof(bytes)
+                                      encoding:NSUTF8StringEncoding];
+    });
+    return page;
+}
+
+
 // Keep Quick Look self-contained. Link labels are already rendered HTML,
 // whereas image descriptions arrive as unescaped Markdown text.
 static int MPPreviewLink(hoedown_buffer *output, const hoedown_buffer *content,
@@ -62,13 +78,6 @@ static int MPPreviewImage(hoedown_buffer *output, const hoedown_buffer *link,
         return nil;
     }
 
-    NSBundle *bundle = [NSBundle bundleForClass:self];
-    NSURL *templateURL = [bundle URLForResource:@"Preview" withExtension:@"html"];
-    NSString *page = [NSString stringWithContentsOfURL:templateURL
-                                             encoding:NSUTF8StringEncoding error:error];
-    if (!page)
-        return nil;
-
     NSString *source = [[NSString alloc] initWithData:input encoding:NSUTF8StringEncoding];
     if (!source)
     {
@@ -90,7 +99,8 @@ static int MPPreviewImage(hoedown_buffer *output, const hoedown_buffer *link,
     NSString *body = MPHTMLFromMarkdown(input, renderer, extensions, 32, NO, hasTOC,
         (hoedown_html_renderer_state_extra){0});
     hoedown_html_renderer_free(renderer);
-    if (!body)
+    NSString *page = MPPreviewTemplate();
+    if (!body || !page)
     {
         if (error)
             *error = [NSError errorWithDomain:NSCocoaErrorDomain

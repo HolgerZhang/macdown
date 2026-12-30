@@ -4,6 +4,7 @@ window.macDownDiagrams = (async function () {
   if (window.mermaid?.initialize) {
     mermaid.initialize({
       startOnLoad: false,
+      theme: window.macDownDark ? 'dark' : 'default',
       securityLevel: 'strict',
       suppressErrorRendering: true,
       flowchart: { htmlLabels: false, useMaxWidth: true }

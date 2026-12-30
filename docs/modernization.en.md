@@ -20,12 +20,26 @@ The table maps each feature to the upstream implementation, local decisions and 
 
 The build also uses Keith Adler’s parser generation order from [#1385](https://github.com/MacDownApp/macdown/pull/1385). Toolbar indexing and action dispatch draw on [#1387](https://github.com/MacDownApp/macdown/pull/1387) by Pavel Polikashin, [#1377](https://github.com/MacDownApp/macdown/pull/1377) by Andrew Mavliev and [#1234](https://github.com/MacDownApp/macdown/pull/1234) by gnattu. AppKit dispatches actions with the actual sender.
 
+## 26.12.31 integration and checks
+
+| Community work | MacDown+ implementation |
+| --- | --- |
+| [#1371](https://github.com/MacDownApp/macdown/pull/1371) lexblagus and [#1121](https://github.com/MacDownApp/macdown/pull/1121) Poren Chiang | SwiftUI Settings reuses existing preferences and the AppKit Terminal pane. Sort editor and CSS names and omit minified Prism duplicates. Update open windows on appearance changes and preserve custom combinations. |
+| [#942](https://github.com/MacDownApp/macdown/pull/942) Adam Wulf | Draw whitespace marks in the visible area using the existing text layout. An NSRulerView numbers lines based on source line breaks. |
+| [#1321](https://github.com/MacDownApp/macdown/pull/1321) muyexi and [#1364](https://github.com/MacDownApp/macdown/pull/1364) Steve Stonebraker | Retain remembered split positions and offer initial layouts. Zoom both panes per window and keep formatting shortcuts available. |
+| [#1370](https://github.com/MacDownApp/macdown/pull/1370) lowrykun | Optional external reload uses NSDocument notifications and checks modification times on activation. Skip modified files, pending autosaves and active input method composition. |
+
+These changes use the fork’s document and preview interfaces. Run the tests below, including the `test31` cases in `MPPreviewTests`. With two documents open, check appearance changes, tab opening, sidebar navigation and preview search. Rapid edits to long documents coalesce preview requests. Check the last edit after typing stops, during immediate export and when closing the window.
+
+The settings file carries theme names and portable display, editing and rendering options. Import validates types and ranges before applying changes. Local paths, pending file opens and custom style contents stay on the source Mac. The command line runs the containing app and shares the GUI renderer and PDF print path. Run `python3 Tools/test_export.py "/path/to/MacDown+.app"` for HTML and PDF creation, overwrite prevention, filenames and input errors.
+
 ## Preview and file access
 
 - [MPDocument.m](../MacDown/Code/Document/MPDocument.m) resolves relative references using the document’s directory or the default folder for unsaved files. The upstream approach writes HTML alongside the document and grants read access from the filesystem root. This branch uses `loadHTMLString:baseURL:` and works in read-only directories. Manually entered image paths outside the folder remain subject to macOS access controls.
 - Preview uses a nonpersistent website data store, disables page scripts and runs bundled highlighting, MathJax 3.2.2 and diagram code in an isolated `WKContentWorld`. Preview links do not launch apps, scripts or executable files. With automatic creation enabled, the target parent must be in the saved document’s directory tree after resolving symbolic links.
 - Remote images can still make network requests. HTML export preserves the author’s raw markup. A browser may execute scripts in the exported file. Inspect both the original and exported content when handling unfamiliar documents.
 - [Quick Look](../MacDownQuickLook/MPQuickLookRenderer.m) reads regular UTF-8 files up to 4 MiB, escapes raw HTML and displays image descriptions. The extension requests no network entitlement. A parser nesting limit of 32 applies only to Finder preview.
+- Xcode embeds [Preview.html](../MacDownQuickLook/Preview.html) in the extension at build time. The running extension can render previews even after the app moves or changes name. The bundle also retains the same HTML file for older processes that still read it after an in-place upgrade. If the old path disappears, those older processes need macOS to reload the extension.
 - [MPRenderer.m](../MacDown/Code/Document/MPRenderer.m) derives HTML and scroll reference positions from the same background snapshot. Comments inside fences and inline images are excluded. If reference counts differ, the panes synchronize proportionally. Resizing triggers measurement again to avoid stale text positions.
 - The CLI prefers its containing app. The app handles requests on launch, reopen and activation. Terminal settings inspect the installation directories directly and recheck symlink ownership before removal. The Help menu opens separate temporary copies to preserve existing files with the same names.
 
@@ -51,6 +65,8 @@ xcodebuild -workspace MacDown.xcworkspace -scheme MacDown \
 | Open a document with relative images in a read-only folder. Scroll a long document with headings and code comments | Local images load and no new HTML appears in the folder. Scrolling down moves the preview forward consistently. |
 | Edit the last line in manual preview mode and export a PDF directly | The PDF includes the edited line. Page Setup margins are applied once. |
 | Select a Markdown file in Finder and press Space | An outline, tables and read-only tasks are visible. The system QLPreviewView can also display the extension output. |
+| Keep a Quick Look window open on the previous release, upgrade in place and switch to a different long document | Check the extension PID to confirm the same process displays the new title and the end of the document. Close the window and preview a third document. |
+| In an isolated test directory, start a preview using a build with the embedded template, then replace MacDown.app with MacDown+.app | Verify the original path has disappeared. Switch to another document and check that the same extension process renders the full text. |
 | Open filenames containing Chinese text, spaces and `? # %` using `macdown`, then pipe text into it | Filenames stay intact. Empty input creates no draft. Nonempty input opens an editable document. |
 | Compare About, the CLI and extension metadata | The product is MacDown+, all three build numbers agree, and contributor names are clickable. |
 

@@ -8,16 +8,12 @@
 
 #import "MPMainController.h"
 #import <unistd.h>
-#import <MASPreferences/MASPreferencesWindowController.h>
+#import "MacDownPlus-Swift.h"
 #import <Sparkle/Sparkle.h>
 #import "MPGlobals.h"
 #import "MPUtilities.h"
 #import "NSDocumentController+Document.h"
 #import "MPPreferences.h"
-#import "MPGeneralPreferencesViewController.h"
-#import "MPMarkdownPreferencesViewController.h"
-#import "MPEditorPreferencesViewController.h"
-#import "MPHtmlPreferencesViewController.h"
 #import "MPTerminalPreferencesViewController.h"
 #import "MPDocument.h"
 
@@ -181,19 +177,9 @@ NS_INLINE void treat(void)
 {
     if (!_preferencesWindowController)
     {
-        NSArray *vcs = @[
-            [[MPGeneralPreferencesViewController alloc] init],
-            [[MPMarkdownPreferencesViewController alloc] init],
-            [[MPEditorPreferencesViewController alloc] init],
-            [[MPHtmlPreferencesViewController alloc] init],
-            [[MPTerminalPreferencesViewController alloc] init],
-        ];
-        NSString *title = NSLocalizedString(@"Preferences",
-                                            @"Preferences window title.");
-
-        typedef MASPreferencesWindowController WC;
-        _preferencesWindowController =
-            [[WC alloc] initWithViewControllers:vcs title:title];
+        _preferencesWindowController = [MPSettings window:self.preferences
+            terminal:[MPTerminalPreferencesViewController new]
+            directory:[NSURL fileURLWithPath:MPDataDirectory(nil) isDirectory:YES]];
     }
     return _preferencesWindowController;
 }
@@ -233,7 +219,8 @@ NS_INLINE void treat(void)
     [center addObserver:self selector:@selector(showFirstLaunchTips)
                    name:MPDidDetectFreshInstallationNotification
                  object:self.preferences];
-    [self copyFiles];
+    [MPMainController copyFiles];
+    [MPThemes applyAppearance];
     return self;
 }
 
@@ -270,9 +257,24 @@ NS_INLINE void treat(void)
 }
 
 
+- (IBAction)openMarkdownFolder:(id)sender
+{
+    NSOpenPanel *panel = [NSOpenPanel openPanel];
+    panel.canChooseDirectories = YES;
+    panel.canChooseFiles = NO;
+    if ([panel runModal] != NSModalResponseOK) return;
+    NSDocumentController *controller = NSDocumentController.sharedDocumentController;
+    MPDocument *document = (MPDocument *)controller.currentDocument;
+    NSError *error = nil;
+    if (![document isKindOfClass:MPDocument.class])
+        document = [controller openUntitledDocumentAndDisplay:YES error:&error];
+    if (document) [document showNavigatorForFolder:panel.URL];
+    else if (error) [NSApp presentError:error];
+}
+
 #pragma mark - Private
 
-- (void)copyFiles
++ (void)copyFiles
 {
     NSFileManager *manager = [NSFileManager defaultManager];
     NSString *root = MPDataDirectory(nil);

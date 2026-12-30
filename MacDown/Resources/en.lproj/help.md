@@ -12,9 +12,25 @@ Enable list prefix completion in Editor settings. New tasks start unchecked even
 
 ## Editing and preview
 
-Choose live preview or manual refresh in General settings. Press ⌘R to refresh manually. Move the editor to the right, drag the divider to adjust widths, or hide either pane. Synchronized scrolling follows headings and standalone images. Turn it off to scroll the preview independently.
+Press ⌘, to open Settings and search by name. Enable manual rendering in Preview & Export and press ⌘R to refresh. Swap the panes or drag the divider to resize them. In General, choose a default layout or prefer tabs when opening documents.
 
-Editor themes control the text and window appearance. Try Mou Night for a dark editor. Choose the CSS and code highlighting theme separately in Rendering settings. Reveal the corresponding folders in Finder to add editor themes (`.style`) or preview styles (`.css`).
+### Appearance and themes
+
+Choose System to update open documents when macOS changes appearance. Configure editor, preview and code themes for Light and Dark separately. The sample shows the selected combination. Existing personalized choices stay available under Custom. Use Theme files and Style files to locate the folders for `.style` and `.css` files.
+
+### Navigation and shortcuts
+
+| Action | How |
+| --- | --- |
+| Show the outline | Press ⌃⌘S and select a heading |
+| Browse a folder | Choose File → Open Folder or select Files in the sidebar |
+| Go to a source line | Press ⌘L and type a line number. Soft wraps do not count |
+| Search the preview | Press ⇧⌘F. Return finds the next match, ⇧Return the previous one and Esc closes search |
+| Zoom this document | ⌥⌘= zooms in, ⌥⌘- zooms out and ⌥⌘0 restores actual size |
+
+Use View to toggle line numbers and invisible characters. Synchronized scrolling in Preview & Export aligns the panes at headings and standalone images. Turn it off to scroll independently.
+
+Enable external reload in General to refresh unedited files changed by another app. Local edits and text being composed are kept. Use General to export your settings and import them on another Mac. Copy custom theme and CSS files separately.
 
 ## Markdown essentials
 
@@ -31,7 +47,7 @@ Editor themes control the text and window appearance. Try Mou Night for a dark e
 | Divider | `***` or `---` | Leave a blank line above it |
 | Table | `Left \| Right` | Use `:---`, `:---:` and `---:` to align left, center and right |
 
-Leave a blank line between paragraphs. End a line with two spaces for a hard break, or enable literal newlines in Rendering settings. Wrap inline code in backticks. Use double backticks when the code itself contains a backtick. Indent a block by four spaces or one tab to show it as code.
+Leave a blank line between paragraphs. End a line with two spaces for a hard break, or enable literal newlines in Markdown settings. Wrap inline code in backticks. Use double backticks when the code itself contains a backtick. Indent a block by four spaces or one tab to show it as code.
 
 ### Lists, quotes and reference links
 
@@ -46,13 +62,15 @@ Leave a blank line between paragraphs. End a line with two spaces for a hard bre
 
 ## Optional syntax
 
+Enable Recognize YAML front matter in Markdown settings. Turn on Collapse YAML front matter to show the fields only when you expand the heading in the preview.
+
 Markdown settings include strikethrough `~~text~~`, underline `_text_`, highlight `==text==`, superscript `x^(2)`, emphasis within words, automatic links and footnotes[^example]. Enabling underline changes the meaning of single underscores. Smart punctuation converts straight quotes. The Quote extension takes precedence when enabled.
 
 Enable the table of contents and type `[TOC]` in its own paragraph to create heading links. To display Jekyll front matter as a table, enable detection and put YAML between two lines of `---` at the start of the file.
 
 ### Code and diagrams
 
-Enclose code in three backticks or tildes and add a language to the opening line. Mermaid and Graphviz are enabled by default and work offline. In Rendering settings you can enable code highlighting or turn off diagrams to see their source.
+Enclose code in three backticks or tildes and add a language to the opening line. Mermaid and Graphviz are enabled by default and work offline. In Preview & Export you can enable code highlighting or turn off diagrams to see their source.
 
 ```swift
 let editor = "MacDown+"
@@ -79,9 +97,20 @@ TeX and MathML render offline by default. Try the inline expression \\(a^2+b^2=c
 
 ## Images, Quick Look and export
 
+Press ⌘V to paste a screenshot. Saved documents use a relative link to a new PNG beside the document. Untitled documents embed the image. Undo removes the reference and leaves the PNG on disk.
+
 Save the document first, then drag images from its folder or a subfolder to keep relative paths. Drops from outside that folder or into unsaved documents embed image data. macOS can restrict access to manually linked files elsewhere. Remote images contact their servers.
 
 Select a Markdown file in Finder and press Space to read text, tables and tasks in Quick Look. The preview is read-only and shows image descriptions. Printing and PDF export use Page Setup margins. HTML export offers style and highlighting options. The app disables document scripts in preview. Exported HTML preserves raw HTML, so inspect unfamiliar content before opening it in a browser.
+
+Long lines in code blocks wrap when printed. Preview & Export has separate switches for wrapping in the preview, numbering PDF pages and starting each level-one heading on a new page.
+
+Install `macdown` in Terminal settings. Give the output path first and the input path second. If the destination already exists, the command exits with an error.
+
+```sh
+macdown --export "Reading notes.pdf" "Reading notes.md"
+macdown --export "Reading notes.html" "Reading notes.md"
+```
 
 ## Versions and updates
 

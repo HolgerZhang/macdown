@@ -16,8 +16,13 @@
 		1F0D9D78194AC7F7008E1856 /* MPHtmlPreferencesViewController.m in Sources */ = {isa = PBXBuildFile; fileRef = 1F0D9D6D194AC7F7008E1856 /* MPHtmlPreferencesViewController.m */; };
 		1F0D9D7A194AC7F7008E1856 /* MPMarkdownPreferencesViewController.m in Sources */ = {isa = PBXBuildFile; fileRef = 1F0D9D70194AC7F7008E1856 /* MPMarkdownPreferencesViewController.m */; };
 		1F0D9D7C194AC7F7008E1856 /* MPPreferences.m in Sources */ = {isa = PBXBuildFile; fileRef = 1F0D9D73194AC7F7008E1856 /* MPPreferences.m */; };
+		311226FBCC01010100000002 /* MPThemes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 311226FBCC02020200000002 /* MPThemes.swift */; };
+		311226FBCC01010100000001 /* MPSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 311226FBCC02020200000001 /* MPSettings.swift */; };
 		1F0D9D7D194AC7F7008E1856 /* MPPreferencesViewController.m in Sources */ = {isa = PBXBuildFile; fileRef = 1F0D9D75194AC7F7008E1856 /* MPPreferencesViewController.m */; };
 		1F0D9D93194AC852008E1856 /* MPDocument.m in Sources */ = {isa = PBXBuildFile; fileRef = 1F0D9D92194AC852008E1856 /* MPDocument.m */; };
+		311226FBCC01010100000005 /* MPExport.m in Sources */ = {isa = PBXBuildFile; fileRef = 311226FBCC02020200000005 /* MPExport.m */; };
+		311226FBCC01010100000004 /* MPEditing.m in Sources */ = {isa = PBXBuildFile; fileRef = 311226FBCC02020200000004 /* MPEditing.m */; };
+		311226FBCC01010100000003 /* MPNavigator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 311226FBCC02020200000003 /* MPNavigator.swift */; };
 		1F0D9DAA194AC8CB008E1856 /* Credits.rtf in Resources */ = {isa = PBXBuildFile; fileRef = 1F0D9DA6194AC8CB008E1856 /* Credits.rtf */; };
 		1F0D9DAB194AC8CB008E1856 /* InfoPlist.strings in Resources */ = {isa = PBXBuildFile; fileRef = 1F0D9DA8194AC8CB008E1856 /* InfoPlist.strings */; };
 		1F0D9DAD194AC8EF008E1856 /* Images.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 1F0D9DAC194AC8EF008E1856 /* Images.xcassets */; };
@@ -90,7 +95,6 @@
 		1FFEB32B19737D6E00B2254F /* YAMLSerialization.m in Sources */ = {isa = PBXBuildFile; fileRef = 1FFEB32A19737D6E00B2254F /* YAMLSerialization.m */; settings = {COMPILER_FLAGS = "-fno-objc-arc -Wno-unused-variable"; }; };
 		1FFF301D1948A5320009AF24 /* MPStringLookupTests.m in Sources */ = {isa = PBXBuildFile; fileRef = 1FFF301C1948A5320009AF24 /* MPStringLookupTests.m */; };
 		3028039E1FD84EAC0055B0DA /* contribute.md in Resources */ = {isa = PBXBuildFile; fileRef = 3028039D1FD84EAB0055B0DA /* contribute.md */; };
-		60A4ED8C415ACEA4AF5C6D85 /* Preview.html in Resources */ = {isa = PBXBuildFile; fileRef = CEB9FE1E1F613C26384A62AA /* Preview.html */; };
 		770BB49E962A302D0715A6A5 /* libPods-MacDown.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 42F926DD38559C7CEDB6E42F /* libPods-MacDown.a */; };
 		7718D2EF674CD04E0FDE75AE /* MPQuickLookRenderer.m in Sources */ = {isa = PBXBuildFile; fileRef = 02180F7A0C200E108A26BD95 /* MPQuickLookRenderer.m */; };
 		7D5429E0D0702EA5547DBCCB /* libPods-MacDownQuickLook.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 0770B82A5B6EA6CA62A5023A /* libPods-MacDownQuickLook.a */; };
@@ -230,6 +234,8 @@
 		1F0D9D70194AC7F7008E1856 /* MPMarkdownPreferencesViewController.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = MPMarkdownPreferencesViewController.m; sourceTree = "<group>"; };
 		1F0D9D72194AC7F7008E1856 /* MPPreferences.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = MPPreferences.h; sourceTree = "<group>"; };
 		1F0D9D73194AC7F7008E1856 /* MPPreferences.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = MPPreferences.m; sourceTree = "<group>"; };
+		311226FBCC02020200000002 /* MPThemes.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = MPThemes.swift; sourceTree = "<group>"; };
+		311226FBCC02020200000001 /* MPSettings.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = MPSettings.swift; sourceTree = "<group>"; };
 		1F0D9D74194AC7F7008E1856 /* MPPreferencesViewController.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = MPPreferencesViewController.h; sourceTree = "<group>"; };
 		1F0D9D75194AC7F7008E1856 /* MPPreferencesViewController.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = MPPreferencesViewController.m; sourceTree = "<group>"; };
 		1F0D9D82194AC83C008E1856 /* Base */ = {isa = PBXFileReference; lastKnownFileType = file.xib; name = Base; path = Localization/Base.lproj/MainMenu.xib; sourceTree = "<group>"; };
@@ -238,7 +244,12 @@
 		1F0D9D88194AC83C008E1856 /* Base */ = {isa = PBXFileReference; lastKnownFileType = file.xib; name = Base; path = Localization/Base.lproj/MPHtmlPreferencesViewController.xib; sourceTree = "<group>"; };
 		1F0D9D8A194AC83C008E1856 /* Base */ = {isa = PBXFileReference; lastKnownFileType = file.xib; name = Base; path = Localization/Base.lproj/MPMarkdownPreferencesViewController.xib; sourceTree = "<group>"; };
 		1F0D9D91194AC852008E1856 /* MPDocument.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = MPDocument.h; sourceTree = "<group>"; };
+		311226FBCC03030300000000 /* MPEditing.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = MPEditing.h; sourceTree = "<group>"; };
+		311226FBCC03030300000001 /* MPExport.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = MPExport.h; sourceTree = "<group>"; };
 		1F0D9D92194AC852008E1856 /* MPDocument.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = MPDocument.m; sourceTree = "<group>"; };
+		311226FBCC02020200000005 /* MPExport.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = MPExport.m; sourceTree = "<group>"; };
+		311226FBCC02020200000004 /* MPEditing.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = MPEditing.m; sourceTree = "<group>"; };
+		311226FBCC02020200000003 /* MPNavigator.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = MPNavigator.swift; sourceTree = "<group>"; };
 		1F0D9DA3194AC8B3008E1856 /* MacDown-Info.plist */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.plist.xml; path = "MacDown-Info.plist"; sourceTree = "<group>"; };
 		1F0D9DA7194AC8CB008E1856 /* en */ = {isa = PBXFileReference; lastKnownFileType = text.rtf; name = en; path = Localization/en.lproj/Credits.rtf; sourceTree = "<group>"; };
 		1F0D9DA9194AC8CB008E1856 /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = Localization/en.lproj/InfoPlist.strings; sourceTree = "<group>"; };
@@ -672,6 +683,8 @@
 				1F3619E81F36DA0F00EDA15A /* MPTerminalPreferencesViewController.xib */,
 				1F0D9D72194AC7F7008E1856 /* MPPreferences.h */,
 				1F0D9D73194AC7F7008E1856 /* MPPreferences.m */,
+				311226FBCC02020200000002 /* MPThemes.swift */,
+				311226FBCC02020200000001 /* MPSettings.swift */,
 			);
 			name = Preferences;
 			path = Code/Preferences;
@@ -685,7 +698,12 @@
 				1F002A21195B3DAE008B8D93 /* MPRenderer.h */,
 				1F002A22195B3DAE008B8D93 /* MPRenderer.m */,
 				1F0D9D91194AC852008E1856 /* MPDocument.h */,
+				311226FBCC03030300000000 /* MPEditing.h */,
+				311226FBCC03030300000001 /* MPExport.h */,
 				1F0D9D92194AC852008E1856 /* MPDocument.m */,
+				311226FBCC02020200000005 /* MPExport.m */,
+				311226FBCC02020200000004 /* MPEditing.m */,
+				311226FBCC02020200000003 /* MPNavigator.swift */,
 				1F0D9D83194AC83C008E1856 /* MPDocument.xib */,
 			);
 			name = Document;
@@ -1003,6 +1021,7 @@
 			buildConfigurationList = 1FA6DE581941CC9E000409FB /* Build configuration list for PBXNativeTarget "MacDownTests" */;
 			buildPhases = (
 				655CCD821E310F9767572216 /* [CP] Check Pods Manifest.lock */,
+				941AD79B307327F800BD3F10 /* Embed Quick Look Template */,
 				1FA6DE411941CC9E000409FB /* Sources */,
 				1FA6DE421941CC9E000409FB /* Frameworks */,
 				1FA6DE431941CC9E000409FB /* Resources */,
@@ -1041,6 +1060,7 @@
 			buildConfigurationList = E1270E83ED48082E56229B98 /* Build configuration list for PBXNativeTarget "MacDownQuickLook" */;
 			buildPhases = (
 				B1DEE22F1DCEAB6276F8FA85 /* [CP] Check Pods Manifest.lock */,
+				941AD79B307327F800BD3F11 /* Embed Quick Look Template */,
 				0CC1F77D10378BFABAAF52BA /* Sources */,
 				7D0B8E140585FA2DC4E2D67B /* Frameworks */,
 				9C5453C8C232C6B80D19820C /* Resources */,
@@ -1166,7 +1186,6 @@
 				1FFEB31D19729FEF00B2254F /* test.css in Resources */,
 				1FFEB3201972B04D00B2254F /* test.txt in Resources */,
 				1FFEB31E1972A28400B2254F /* test.js in Resources */,
-				60A4ED8C415ACEA4AF5C6D85 /* Preview.html in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -1383,6 +1402,40 @@
 			shellScript = "make -C \"$PROJECT_DIR/Tools/GitHub-style-generator/\"\n";
 			showEnvVarsInLog = 0;
 		};
+		941AD79B307327F800BD3F10 /* Embed Quick Look Template */ = {
+			isa = PBXShellScriptBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputPaths = (
+				"$(SRCROOT)/MacDownQuickLook/Preview.html",
+			);
+			name = "Embed Quick Look Template";
+			outputPaths = (
+				"$(DERIVED_FILE_DIR)/MPQuickLookTemplate.inc",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "/usr/bin/xxd -i < \"$SCRIPT_INPUT_FILE_0\" > \"$SCRIPT_OUTPUT_FILE_0\"\n";
+			showEnvVarsInLog = 0;
+		};
+		941AD79B307327F800BD3F11 /* Embed Quick Look Template */ = {
+			isa = PBXShellScriptBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputPaths = (
+				"$(SRCROOT)/MacDownQuickLook/Preview.html",
+			);
+			name = "Embed Quick Look Template";
+			outputPaths = (
+				"$(DERIVED_FILE_DIR)/MPQuickLookTemplate.inc",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "/usr/bin/xxd -i < \"$SCRIPT_INPUT_FILE_0\" > \"$SCRIPT_OUTPUT_FILE_0\"\n";
+			showEnvVarsInLog = 0;
+		};
 /* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
@@ -1415,6 +1468,8 @@
 				852D523C1E260A6400BA7162 /* MPTerminalPreferencesViewController.m in Sources */,
 				1F0D9D78194AC7F7008E1856 /* MPHtmlPreferencesViewController.m in Sources */,
 				1F0D9D7C194AC7F7008E1856 /* MPPreferences.m in Sources */,
+				311226FBCC01010100000002 /* MPThemes.swift in Sources */,
+				311226FBCC01010100000001 /* MPSettings.swift in Sources */,
 				1F0D9DAF194AC905008E1856 /* main.m in Sources */,
 				1F0D9D66194AC7CF008E1856 /* NSTextView+Autocomplete.m in Sources */,
 				1F59491E1AB57D87007394CB /* NSJSONSerialization+File.m in Sources */,
@@ -1431,6 +1486,9 @@
 				4EBBD4CB194CA36500BB3C88 /* MPMarkdownHTML.m in Sources */,
 				1F8A8364195346B200B6BF69 /* pmh_styleparser.c in Sources */,
 				1F0D9D93194AC852008E1856 /* MPDocument.m in Sources */,
+				311226FBCC01010100000005 /* MPExport.m in Sources */,
+				311226FBCC01010100000004 /* MPEditing.m in Sources */,
+				311226FBCC01010100000003 /* MPNavigator.swift in Sources */,
 				1F0D9D76194AC7F7008E1856 /* MPEditorPreferencesViewController.m in Sources */,
 				1F8A83621953461800B6BF69 /* pmh_parser.c in Sources */,
 				1F8A835D1953454F00B6BF69 /* HGMarkdownHighlighter.m in Sources */,
@@ -1952,6 +2010,11 @@
 			baseConfigurationReference = 1A198D1BA59D710201DD3BC8 /* Pods-MacDown.debug.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				SWIFT_VERSION = 5.0;
+				SWIFT_OBJC_INTERFACE_HEADER_NAME = "MacDownPlus-Swift.h";
+				SWIFT_OBJC_BRIDGING_HEADER = "MacDown/Code/Preferences/MPSettingsBridge.h";
+				PRODUCT_MODULE_NAME = MacDownPlus;
+				CLANG_ENABLE_MODULES = YES;
 				COMBINE_HIDPI_IMAGES = YES;
 				GCC_PRECOMPILE_PREFIX_HEADER = YES;
 				GCC_PREFIX_HEADER = "MacDown/Code/MacDown-Prefix.pch";
@@ -1969,6 +2032,11 @@
 			baseConfigurationReference = 39EFCAE04F60154F0C8C5469 /* Pods-MacDown.release.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				SWIFT_VERSION = 5.0;
+				SWIFT_OBJC_INTERFACE_HEADER_NAME = "MacDownPlus-Swift.h";
+				SWIFT_OBJC_BRIDGING_HEADER = "MacDown/Code/Preferences/MPSettingsBridge.h";
+				PRODUCT_MODULE_NAME = MacDownPlus;
+				CLANG_ENABLE_MODULES = YES;
 				COMBINE_HIDPI_IMAGES = YES;
 				GCC_PRECOMPILE_PREFIX_HEADER = YES;
 				GCC_PREFIX_HEADER = "MacDown/Code/MacDown-Prefix.pch";

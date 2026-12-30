@@ -20,12 +20,26 @@
 
 构建工作还采用了 Keith Adler 的 [#1385](https://github.com/MacDownApp/macdown/pull/1385) 解析器生成顺序，并参考 Pavel Polikashin 的 [#1387](https://github.com/MacDownApp/macdown/pull/1387)、Andrew Mavliev 的 [#1377](https://github.com/MacDownApp/macdown/pull/1377) 与 gnattu 的 [#1234](https://github.com/MacDownApp/macdown/pull/1234) 处理工具栏索引和按钮派发。AppKit 按动作和实际发送者派发事件。
 
+## 26.12.31 的整合与复测
+
+| 参考的社区工作 | MacDown+ 的实现 |
+| --- | --- |
+| [#1371](https://github.com/MacDownApp/macdown/pull/1371) lexblagus、[#1121](https://github.com/MacDownApp/macdown/pull/1121) Poren Chiang | 设置窗口使用 SwiftUI，复用原有偏好和 AppKit 终端面板。编辑器主题和 CSS 按名称排序，Prism 隐藏压缩副本。切换外观时更新各窗口，保留用户自定义配色。 |
+| [#942](https://github.com/MacDownApp/macdown/pull/942) Adam Wulf | 在可见区域绘制空白符号，复用现有文本布局。行号使用 NSRulerView，按源文件中的换行定位。 |
+| [#1321](https://github.com/MacDownApp/macdown/pull/1321) muyexi、[#1364](https://github.com/MacDownApp/macdown/pull/1364) Steve Stonebraker | 保留原有分栏记忆选项，支持默认布局。窗口缩放同时作用于编辑区和预览，保留现有格式快捷键。 |
+| [#1370](https://github.com/MacDownApp/macdown/pull/1370) lowrykun | 可选的外部刷新使用 NSDocument 通知，也在应用重新激活时检查修改时间。已编辑、未自动保存或正在输入法组字的文档跳过刷新。 |
+
+这些功能按维护分支现有的文档和预览接口实现。运行下方测试时关注 `MPPreviewTests` 中名称以 `test31` 开头的用例。另用两篇文档检查系统外观切换、标签页打开、侧栏定位和预览查找。大文档连续编辑会合并预览请求，检查停笔后、立即导出时和关闭窗口时的行为。
+
+设置文件保存主题名称和可移植的显示、编辑及渲染选项。导入前先验证类型及范围。文件路径、待打开的文件和第三方自定义样式内容不随设置传输。命令行通过安装它的应用执行导出，与窗口共用渲染器和 PDF 打印路径。用 `python3 Tools/test_export.py "/path/to/MacDown+.app"` 检查新建 HTML、PDF，拒绝覆盖，以及文件名和输入错误。
+
 ## 预览和文件访问
 
 - [MPDocument.m](../MacDown/Code/Document/MPDocument.m) 以文档所在目录或未保存文件的默认目录解析相对地址。上游方案会在文档旁写入 HTML，并把根目录作为读取范围。本分支使用 `loadHTMLString:baseURL:`，可在只读目录工作。跨目录的手写图片地址仍受 macOS 访问权限限制。
 - 应用预览使用非持久网站数据存储，关闭网页脚本，将内置高亮、MathJax 3.2.2 和图表脚本放在独立的 `WKContentWorld` 中。预览不自动打开应用程序、脚本或可执行文件。开启自动建文件时，目标父目录须在已保存文档所在目录内，检查时解析符号链接。
 - 预览仍支持网络图片。导出的 HTML 会保留作者写入的 HTML，浏览器打开时也可能执行其中的脚本。处理来自他人的文档时，应分别检查原始内容和导出文件。
 - [快速查看](../MacDownQuickLook/MPQuickLookRenderer.m) 只读入 4 MiB 以内的 UTF-8 普通文件，将原始 HTML 转义，图片显示替代文字。扩展不请求网络权限。解析嵌套上限为 32。此限制仅适用于访达预览。
+- Xcode 在构建时将 [Preview.html](../MacDownQuickLook/Preview.html) 编入扩展。新版进程直接使用内置模板，应用被移动或改名后仍可渲染。扩展包里保留同一份 HTML 文件，供原路径覆盖安装后仍在运行的旧版进程读取。若旧版进程依赖的路径已经消失，需要等系统重新加载扩展。
 - [MPRenderer.m](../MacDown/Code/Document/MPRenderer.m) 在后台按同一文本快照生成 HTML 和滚动定位点。代码围栏内的注释和行内图片不参与定位。两侧数量不一致时按滚动范围的比例同步。页面尺寸变化后重新测量，避免使用过期的文本位置。
 - 命令行从所属应用启动，在启动完成、再次打开或激活时处理请求。终端面板直接检查安装目录，卸载前重新确认链接仍指向当前应用。帮助菜单打开独立临时副本，保留临时目录中已有的同名文件。
 
@@ -51,6 +65,8 @@ xcodebuild -workspace MacDown.xcworkspace -scheme MacDown \
 | 在只读目录打开带相对图片的文件，滚动包含代码注释和标题的长文档 | 同目录图片可见，目录中没有新增 HTML。连续向下滚动时预览位置不倒退。 |
 | 手动预览模式下修改末行，直接导出 PDF | 文件包含修改后的末行。调整边距后，正文只应用一次页面边距。 |
 | 在访达选中 Markdown 文件并按空格键 | 可见目录、表格和只读任务。用系统的 QLPreviewView 也可检查扩展输出。 |
+| 保持旧版快速查看窗口打开，在原路径覆盖安装新版，再切换到另一篇长文 | 检查扩展进程号，确认旧进程仍在运行时能显示新文档的标题和末尾。关闭窗口后再预览第三篇文档。 |
+| 在独立测试目录里用带内置模板的版本打开预览，再将 MacDown.app 替换成 MacDown+.app | 确认原路径已消失，切换到另一篇文档。原扩展进程仍能显示完整正文。 |
 | 用 `macdown` 打开中文文件名、空格和 `? # %`，再输入管道文本 | 文件名保持完整。空输入不新建草稿，非空输入打开一篇可编辑文档。 |
 | 在“关于”窗口、命令行与扩展信息中核对版本 | 应用名称为 MacDown+，三个构建号相同。贡献者姓名可点击。 |
 

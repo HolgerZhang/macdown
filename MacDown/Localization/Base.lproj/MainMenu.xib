@@ -32,7 +32,7 @@
                                 </connections>
                             </menuItem>
                             <menuItem isSeparatorItem="YES" id="VOq-y0-SEH"/>
-                            <menuItem title="Preferences…" keyEquivalent="," id="BOF-NM-1cW">
+                            <menuItem title="Settings…" keyEquivalent="," id="BOF-NM-1cW">
                                 <connections>
                                     <action selector="showPreferencesWindow:" target="eq0-c4-vgQ" id="EzD-HO-Qqf"/>
                                 </connections>
@@ -76,6 +76,11 @@
                             <menuItem title="New" keyEquivalent="n" id="Was-JA-tGl">
                                 <connections>
                                     <action selector="newDocument:" target="-1" id="4Si-XN-c54"/>
+                                </connections>
+                            </menuItem>
+                            <menuItem title="Open Folder…" id="mDp-Nv-00A">
+                                <connections>
+                                    <action selector="openMarkdownFolder:" target="eq0-c4-vgQ" id="mDp-Nv-00B"/>
                                 </connections>
                             </menuItem>
                             <menuItem title="Open…" keyEquivalent="o" id="IAo-SY-fd9">
@@ -400,6 +405,51 @@
                                 </connections>
                             </menuItem>
                             <menuItem isSeparatorItem="YES" id="Cux-kV-g5Z"/>
+                            <menuItem title="Sidebar" keyEquivalent="s" id="mDp-Nv-01A">
+                                <modifierMask key="keyEquivalentModifierMask" control="YES" command="YES"/>
+                                <connections>
+                                    <action selector="toggleNavigator:" target="-1" id="mDp-Nv-01B"/>
+                                </connections>
+                            </menuItem>
+                            <menuItem title="Line Numbers" id="mDp-Nv-02A">
+                                <connections>
+                                    <action selector="toggleLineNumbers:" target="-1" id="mDp-Nv-02B"/>
+                                </connections>
+                            </menuItem>
+                            <menuItem title="Invisible Characters" id="mDp-Nv-03A">
+                                <connections>
+                                    <action selector="toggleInvisibles:" target="-1" id="mDp-Nv-03B"/>
+                                </connections>
+                            </menuItem>
+                            <menuItem title="Go to Line…" keyEquivalent="l" id="mDp-Nv-04A">
+                                <connections>
+                                    <action selector="goToSourceLine:" target="-1" id="mDp-Nv-04B"/>
+                                </connections>
+                            </menuItem>
+                            <menuItem title="Find in Preview…" keyEquivalent="F" id="mDp-Nv-05A">
+                                <modifierMask key="keyEquivalentModifierMask" shift="YES" command="YES"/>
+                                <connections>
+                                    <action selector="findInPreview:" target="-1" id="mDp-Nv-05B"/>
+                                </connections>
+                            </menuItem>
+                            <menuItem title="Zoom In" keyEquivalent="=" id="mDp-Nv-06A">
+                                <modifierMask key="keyEquivalentModifierMask" option="YES" command="YES"/>
+                                <connections>
+                                    <action selector="zoomDocumentIn:" target="-1" id="mDp-Nv-06B"/>
+                                </connections>
+                            </menuItem>
+                            <menuItem title="Zoom Out" keyEquivalent="-" id="mDp-Nv-07A">
+                                <modifierMask key="keyEquivalentModifierMask" option="YES" command="YES"/>
+                                <connections>
+                                    <action selector="zoomDocumentOut:" target="-1" id="mDp-Nv-07B"/>
+                                </connections>
+                            </menuItem>
+                            <menuItem title="Actual Size" keyEquivalent="0" id="mDp-Nv-08A">
+                                <modifierMask key="keyEquivalentModifierMask" option="YES" command="YES"/>
+                                <connections>
+                                    <action selector="zoomDocumentActual:" target="-1" id="mDp-Nv-08B"/>
+                                </connections>
+                            </menuItem>
                             <menuItem title="Show Toolbar" keyEquivalent="t" id="fKI-yk-0lv">
                                 <modifierMask key="keyEquivalentModifierMask" option="YES" command="YES"/>
                                 <connections>

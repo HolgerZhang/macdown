@@ -9,6 +9,7 @@
 //
 
 #import "MPEditorView.h"
+#import "MPEditing.h"
 #import <ImageIO/ImageIO.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 
@@ -16,6 +17,8 @@
 @interface MPEditorView ()
 
 @property NSRect contentRect;
+@property (nonatomic, strong) NSIndexSet *cachedLines;
+@property BOOL showWhitespace;
 @property CGFloat trailingHeight;
 @property BOOL performingFileDrop;
 
@@ -155,6 +158,130 @@ static NSString *MPDroppedImageReference(NSURL *url, NSURL *folder)
 }
 
 
+- (NSIndexSet *)sourceLines
+{
+    if (!self.cachedLines)
+    {
+        NSMutableIndexSet *starts = [NSMutableIndexSet indexSetWithIndex:0];
+        NSString *text = self.string;
+        NSUInteger start = 0, end = 0;
+        while (start < text.length)
+        {
+            [text getLineStart:NULL end:&start contentsEnd:&end forRange:NSMakeRange(start,0)];
+            if (start > end)
+                [starts addIndex:start];
+        }
+        self.cachedLines = starts;
+    }
+    return self.cachedLines;
+}
+
+- (BOOL)goToLine:(NSInteger)number
+{
+    if (number < 1 || (NSUInteger)number > self.sourceLines.count)
+        return NO;
+    __block NSUInteger current = 0;
+    [self.sourceLines enumerateIndexesUsingBlock:^(NSUInteger index, BOOL *stop) {
+        if (++current == (NSUInteger)number)
+        {
+            *stop = YES;
+            self.selectedRange = NSMakeRange(index,0);
+            [self scrollRangeToVisible:self.selectedRange];
+            [self.window makeFirstResponder:self];
+        }
+    }];
+    return YES;
+}
+
+- (void)updateMarkers
+{
+    NSScrollView *scroll = self.enclosingScrollView;
+    BOOL numbers = [NSUserDefaults.standardUserDefaults boolForKey:@"editorLineNumbers"];
+    if (numbers && ![scroll.verticalRulerView isKindOfClass:MPLineRuler.class])
+        scroll.verticalRulerView = [[MPLineRuler alloc] initWithEditor:self];
+    scroll.hasHorizontalRuler = NO;
+    scroll.hasVerticalRuler = numbers;
+    scroll.rulersVisible = numbers;
+    if (!numbers)
+        self.cachedLines = nil;
+    self.showWhitespace = [NSUserDefaults.standardUserDefaults boolForKey:@"showInvisibles"];
+    self.needsDisplay = YES;
+}
+
+- (void)drawRect:(NSRect)dirty
+{
+    [super drawRect:dirty];
+    if (!self.showWhitespace || !self.string.length)
+        return;
+    // Draw only visible glyphs. Never replace the editor's layout manager or mutate text.
+    NSPoint origin = self.textContainerOrigin;
+    NSLayoutManager *layout = self.layoutManager;
+    NSRange glyphs = [layout glyphRangeForBoundingRect:NSOffsetRect(dirty,-origin.x,-origin.y)
+                                       inTextContainer:self.textContainer];
+    NSDictionary *attrs = @{ NSForegroundColorAttributeName:
+        [(self.textColor ?: NSColor.labelColor) colorWithAlphaComponent:0.4],
+        NSFontAttributeName:[NSFont systemFontOfSize:11] };
+    NSString *text = self.string;
+    for (NSUInteger g = glyphs.location; g < NSMaxRange(glyphs); g++)
+    {
+        NSUInteger c = [layout characterIndexForGlyphAtIndex:g];
+        if (c >= text.length) break;
+        unichar ch = [text characterAtIndex:c];
+        NSString *mark = ch == ' ' ? @"·" : ch == '\t' ? @"→" : ch == '\n' ? @"↵" : nil;
+        if (!mark) continue;
+        NSRect line = [layout lineFragmentRectForGlyphAtIndex:g effectiveRange:NULL];
+        CGFloat x = NSMinX(line) + [layout locationForGlyphAtIndex:g].x;
+        [mark drawAtPoint:NSMakePoint(origin.x+x,origin.y+NSMidY(line)-7) withAttributes:attrs];
+    }
+}
+
+- (BOOL)pasteImageFromPasteboard:(NSPasteboard *)board
+{
+    if (!self.editable || [board stringForType:NSPasteboardTypeString] ||
+        [board availableTypeFromArray:@[NSPasteboardTypeFileURL]])
+        return NO;
+    NSData *data = [board dataForType:NSPasteboardTypePNG] ?: [board dataForType:NSPasteboardTypeTIFF];
+    if (!data.length) return NO;
+    NSBitmapImageRep *image = [NSBitmapImageRep imageRepWithData:data];
+    if (![image isKindOfClass:NSBitmapImageRep.class]) return NO;
+    NSData *png = [image representationUsingType:NSBitmapImageFileTypePNG properties:@{}];
+    if (!png.length) return NO;
+    NSDocument *document = self.window.windowController.document;
+    NSURL *folder = document.fileURL.URLByDeletingLastPathComponent;
+    NSString *reference = nil;
+    if (folder.isFileURL)
+    {
+        NSString *name = [NSString stringWithFormat:@"image-%@.png",NSUUID.UUID.UUIDString];
+        NSURL *file = [folder URLByAppendingPathComponent:name];
+        NSError *error = nil;
+        if (![png writeToURL:file options:NSDataWritingWithoutOverwriting error:&error])
+        {
+            [self presentError:error];
+            return YES;
+        }
+        reference = MPDroppedImageReference(file,folder);
+    }
+    else
+        reference = [@"data:image/png;base64," stringByAppendingString:[png base64EncodedStringWithOptions:0]];
+    if (!reference) return NO;
+    [self insertText:[NSString stringWithFormat:@"![](%@)",reference] replacementRange:self.selectedRange];
+    return YES;
+}
+
+- (void)paste:(id)sender
+{
+    if (![self pasteImageFromPasteboard:NSPasteboard.generalPasteboard])
+        [super paste:sender];
+}
+
+- (BOOL)validateUserInterfaceItem:(id<NSValidatedUserInterfaceItem>)item
+{
+    if (item.action == @selector(paste:) && self.editable &&
+        [NSPasteboard.generalPasteboard availableTypeFromArray:@[NSPasteboardTypePNG,NSPasteboardTypeTIFF]])
+        return YES;
+    return [super validateUserInterfaceItem:item];
+}
+
 - (void)setScrollsPastEnd:(BOOL)scrollsPastEnd
 {
     @synchronized(self) {
@@ -221,7 +348,10 @@ static NSString *MPDroppedImageReference(NSURL *url, NSURL *folder)
  */
 - (void)setString:(NSString *)string
 {
+    self.cachedLines = nil;
     [super setString:string];
+    if (self.enclosingScrollView.rulersVisible)
+        self.enclosingScrollView.verticalRulerView.needsDisplay = YES;
     if (self.scrollsPastEnd)
     {
         [[NSOperationQueue mainQueue] addOperationWithBlock:^{
@@ -241,7 +371,10 @@ static NSString *MPDroppedImageReference(NSURL *url, NSURL *folder)
  */
 - (void)didChangeText
 {
+    self.cachedLines = nil;
     [super didChangeText];
+    if (self.enclosingScrollView.rulersVisible)
+        self.enclosingScrollView.verticalRulerView.needsDisplay = YES;
     if (self.scrollsPastEnd)
         [self updateContentGeometry];
 }

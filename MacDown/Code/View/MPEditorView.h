@@ -14,4 +14,8 @@
 - (NSRect)contentRect;
 - (void)updateContentGeometry;
 
+@property (nonatomic, readonly) NSIndexSet *sourceLines;
+- (void)updateMarkers;
+- (BOOL)goToLine:(NSInteger)number;
+- (BOOL)pasteImageFromPasteboard:(NSPasteboard *)board;
 @end

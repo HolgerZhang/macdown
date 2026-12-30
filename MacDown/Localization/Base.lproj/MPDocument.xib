@@ -14,6 +14,7 @@
                 <outlet property="editorContainer" destination="WJx-Xb-9af" id="9qh-OF-9px"/>
                 <outlet property="editorPaddingBottom" destination="iWt-0N-ePd" id="wxP-ap-5qc"/>
                 <outlet property="previewPlaceholder" destination="XJO-AS-uPd" id="0ZO-ec-vWJ"/>
+                <outlet property="navigationInset" destination="v5d-2R-0o7" id="nAv-Wd-Tth"/>
                 <outlet property="splitView" destination="0kv-p9-H4b" id="1EO-mS-VKN"/>
                 <outlet property="toolbar" destination="owf-WR-5UO" id="UvE-4c-Uho"/>
                 <outlet property="toolbarController" destination="3i0-CY-DlB" id="HXv-vH-M0h"/>

@@ -2,6 +2,23 @@
 #import <WebKit/WebKit.h>
 #import <PDFKit/PDFKit.h>
 #import "MPDocument.h"
+#import "MPExport.h"
+
+@interface MPSettings : NSObject
++ (NSData *)exportDataAndReturnError:(NSError **)error;
++ (BOOL)importData:(NSData *)data error:(NSError **)error;
+@end
+@interface MPThemes : NSObject
++ (NSString *)current:(NSInteger)index;
++ (NSArray *)highlightingNames;
+@end
+@interface MPNavigator : NSObject
++ (NSArray *)documents:(NSURL *)url;
+@end
+@interface MPPreviewSearch : NSTitlebarAccessoryViewController
+- (void)find:(BOOL)backwards;
+- (void)hide;
+@end
 #import "MPEditorView.h"
 #import "MPDocumentSplitView.h"
 #import "MPPreferences.h"
@@ -31,6 +48,14 @@
 @end
 
 @interface MPDocument (MPPreviewTesting)
+- (void)toggleLineNumbers:(id)sender;
+- (void)toggleInvisibles:(id)sender;
+- (void)zoomDocumentIn:(id)sender;
+- (void)zoomDocumentActual:(id)sender;
+- (void)toggleNavigator:(id)sender;
+- (void)jumpToHeading:(NSInteger)index;
+- (void)findInPreview:(id)sender;
+- (void)reloadExternalFile;
 - (IBAction)togglePreviewPane:(id)sender;
 - (IBAction)toggleEditorPane:(id)sender;
 - (IBAction)setEditorOneQuarter:(id)sender;
@@ -45,6 +70,7 @@
 @property (strong) NSDictionary *savedSettings;
 @property (strong) NSURL *directory;
 @property BOOL restoreLayout;
+@property (strong) NSDictionary *previousOptions;
 @end
 
 @implementation MPPreviewTests
@@ -57,6 +83,14 @@
     XCTAssertTrue([NSFileManager.defaultManager createDirectoryAtURL:self.directory
         withIntermediateDirectories:YES attributes:nil error:NULL]);
     MPPreferences *prefs = MPPreferences.sharedInstance;
+    NSDictionary *options = @{@"appearanceMode":@"custom",@"editorLineNumbers":@NO,
+        @"showInvisibles":@NO,@"openInTabs":@NO,@"openLayout":@0,@"reloadExternal":@NO,
+        @"foldFrontMatter":@NO,@"wrapCode":@NO,@"pdfPageNumbers":@NO,@"pdfPageBreaks":@NO,
+        @"dark.editorStyleName":@"Tomorrow+",@"light.editorStyleName":@"Mou Paper+",
+        @"dark.htmlStyleName":@"Clearness Dark"};
+    NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+    self.previousOptions = [defaults dictionaryWithValuesForKeys:options.allKeys];
+    [defaults setValuesForKeysWithDictionary:options];
     NSDictionary *settings = @{
         @"markdownManualRender": @NO, @"editorShowWordCount": @YES,
         @"extensionFencedCode": @YES, @"htmlSyntaxHighlighting": @YES,
@@ -81,6 +115,7 @@
 {
     [self.document close];
     self.document = nil;
+    [NSUserDefaults.standardUserDefaults setValuesForKeysWithDictionary:self.previousOptions];
     [MPPreferences.sharedInstance setValuesForKeysWithDictionary:self.savedSettings];
     [NSFileManager.defaultManager removeItemAtURL:self.directory error:NULL];
     [super tearDown];
@@ -400,7 +435,9 @@
     XCTAssertEqualObjects([self evaluate:@"document.querySelectorAll('img.macdown-diagram').length"], @2);
     XCTAssertEqualObjects([self evaluate:@"document.querySelectorAll('mjx-container svg').length"], @2);
     XCTAssertEqualObjects([self evaluate:@"document.querySelectorAll('mjx-merror,[data-mjx-error]').length"], @0);
-    XCTAssertEqualObjects([self evaluate:@"document.querySelectorAll('table tr').length"], @9);
+    // 快捷键表和 Markdown 示例表各自保持完整。
+    XCTAssertEqualObjects([self evaluate:@"Array.from(document.querySelectorAll('table'), t=>t.rows.length)"],
+                          (@[@6, @9]));
     XCTAssertEqualObjects([self evaluate:@"document.querySelectorAll('tr td:nth-child(4)').length"], @0);
     XCTAssertEqualObjects([self evaluate:@"document.querySelectorAll('input[type=checkbox]').length"], @3);
     XCTAssertEqualObjects([self evaluate:@"document.querySelectorAll('input[type=checkbox]:checked').length"], @1);
@@ -1233,6 +1270,243 @@
     [self.document close];
     XCTAssertNil(preview.navigationDelegate);
     self.document = nil;
+}
+
+- (void)test31AppearanceSwitchesAndPreservesCustomThemes
+{
+    NSUserDefaults *ud = NSUserDefaults.standardUserDefaults;
+    [ud setObject:@"system" forKey:@"appearanceMode"];
+    NSAppearance *saved = NSApp.appearance;
+    MPDocument *other = [MPDocument new];
+    @try
+    {
+        NSApp.appearance = [NSAppearance appearanceNamed:NSAppearanceNameAqua];
+        [self openMarkdown:@"# Light"];
+        MPEditorView *editor = [self.document valueForKey:@"editor"];
+        editor.selectedRange = NSMakeRange(2,3);
+        other.markdown = @"# Other";
+        [other makeWindowControllers];
+        XCTAssertNotNil(other.windowControllers.firstObject.window);
+        [self waitUntil:^BOOL{ return [[other valueForKey:@"isPreviewReady"] boolValue]; }];
+        XCTAssertEqualObjects([self.document valueForKey:@"activeEditorTheme"],@"Mou Paper+");
+        NSApp.appearance = [NSAppearance appearanceNamed:NSAppearanceNameDarkAqua];
+        [self waitUntil:^BOOL{
+            return [[self.document valueForKey:@"activeEditorTheme"] isEqual:@"Tomorrow+"];
+        }];
+        XCTAssertEqualObjects([MPThemes current:1],@"Clearness Dark");
+        [self waitUntil:^BOOL{
+            return [[other valueForKey:@"activeEditorTheme"] isEqual:@"Tomorrow+"] &&
+                [[self.document valueForKey:@"isPreviewReady"] boolValue] &&
+                [[self evaluate:@"getComputedStyle(document.body).backgroundColor"] isEqual:@"rgb(40, 42, 54)"];
+        }];
+        XCTAssertTrue(NSEqualRanges(editor.selectedRange,NSMakeRange(2,3)));
+        NSApp.appearance = [NSAppearance appearanceNamed:NSAppearanceNameAqua];
+        [self waitUntil:^BOOL{ return [[other valueForKey:@"activeEditorTheme"] isEqual:@"Mou Paper+"]; }];
+        NSApp.appearance = [NSAppearance appearanceNamed:NSAppearanceNameDarkAqua];
+        [ud setObject:@"Mou Night" forKey:@"dark.editorStyleName"];
+        [self waitUntil:^BOOL{
+            return [[self.document valueForKey:@"activeEditorTheme"] isEqual:@"Mou Night"];
+        }];
+        [ud setObject:@"custom" forKey:@"appearanceMode"];
+        [self waitUntil:^BOOL{
+            return [[self.document valueForKey:@"activeEditorTheme"] isEqual:@"Writer"];
+        }];
+        XCTAssertEqualObjects([MPThemes current:1],@"GitHub2");
+        NSArray *names = [MPThemes highlightingNames];
+        XCTAssertTrue([names containsObject:@"One-Dark"]);
+        XCTAssertEqual(names.count,[NSSet setWithArray:names].count);
+        for (NSString *name in names) XCTAssertFalse([name.lowercaseString hasSuffix:@".min"]);
+    }
+    @finally { [other close]; NSApp.appearance = saved; }
+}
+
+- (void)test31SettingsRoundTripAndInvalidImport
+{
+    NSWindowController *settings = [(id)NSApp.delegate valueForKey:@"preferencesWindowController"];
+    XCTAssertNotNil(settings.window.contentView);
+    [settings.window.contentView layoutSubtreeIfNeeded];
+    XCTAssertGreaterThan(settings.window.contentView.frame.size.width,700);
+    NSError *error = nil;
+    NSData *data = [MPSettings exportDataAndReturnError:&error];
+    XCTAssertNil(error);
+    XCTAssertNotNil(data);
+    NSDictionary *plist = [NSPropertyListSerialization propertyListWithData:data options:0 format:nil error:nil];
+    NSDictionary *values = plist[@"settings"];
+    XCTAssertNotNil(values[@"editorBaseFontInfo"]);
+    XCTAssertNil(values[@"htmlDefaultDirectoryUrl"]);
+    XCTAssertNil(values[@"filesToOpen"]);
+    NSUserDefaults *ud = NSUserDefaults.standardUserDefaults;
+    [ud setBool:YES forKey:@"editorLineNumbers"];
+    XCTAssertTrue([MPSettings importData:data error:&error]);
+    XCTAssertFalse([ud boolForKey:@"editorLineNumbers"]);
+    for (NSDictionary *invalid in @[@{@"appearanceMode":@"wrong"},@{@"openLayout":@10},@{@"openLayout":@YES},
+                                    @{@"editorMaximumWidth":@(-1)},@{@"editorBaseFontInfo":@{}},
+                                    @{@"editorStyleName":@"../test"},@{@"wrapCode":@"YES"}])
+    {
+        NSMutableDictionary *options = [invalid mutableCopy];
+        options[@"editorLineNumbers"] = @YES;
+        NSData *bad = [NSPropertyListSerialization dataWithPropertyList:
+            @{@"MacDown+":@1,@"settings":options} format:NSPropertyListXMLFormat_v1_0 options:0 error:nil];
+        XCTAssertFalse([MPSettings importData:bad error:&error]);
+        XCTAssertNotNil(error);
+        XCTAssertFalse([ud boolForKey:@"editorLineNumbers"]);
+    }
+}
+
+- (void)test31LineNumbersMarkersAndZoom
+{
+    [self openMarkdown:@"一😀\r\n\tTwo\nThree\n"];
+    MPEditorView *editor = [self.document valueForKey:@"editor"];
+    XCTAssertEqual(editor.sourceLines.count,4u);
+    XCTAssertFalse([editor goToLine:0]);
+    XCTAssertFalse([editor goToLine:5]);
+    XCTAssertTrue([editor goToLine:2]);
+    XCTAssertEqual(editor.selectedRange.location,5u);
+    XCTAssertTrue([editor goToLine:4]);
+    XCTAssertEqual(editor.selectedRange.location,editor.string.length);
+    [self.document toggleLineNumbers:nil];
+    [self.document toggleInvisibles:nil];
+    XCTAssertTrue(editor.enclosingScrollView.rulersVisible);
+    XCTAssertTrue([[editor valueForKey:@"showWhitespace"] boolValue]);
+    [editor insertText:@"last\n" replacementRange:editor.selectedRange];
+    XCTAssertEqual(editor.sourceLines.count,5u);
+    [editor.undoManager undo];
+    XCTAssertEqual(editor.sourceLines.count,4u);
+    [self.document zoomDocumentIn:nil];
+    XCTAssertEqualWithAccuracy(self.preview.pageZoom,1.1,0.001);
+    [self.document zoomDocumentActual:nil];
+    XCTAssertEqualWithAccuracy(self.preview.pageZoom,1.0,0.001);
+    [self.document toggleLineNumbers:nil];
+    XCTAssertFalse(editor.enclosingScrollView.rulersVisible);
+}
+
+- (void)test31ClipboardImages
+{
+    NSURL *url = [self.directory URLByAppendingPathComponent:@"Notes.md"];
+    [self openMarkdown:@"" atURL:url];
+    MPEditorView *editor = [self.document valueForKey:@"editor"];
+    NSPasteboard *board = [NSPasteboard pasteboardWithUniqueName];
+    [board setData:[NSImage imageNamed:NSImageNameFolder].TIFFRepresentation forType:NSPasteboardTypeTIFF];
+    XCTAssertTrue([editor pasteImageFromPasteboard:board]);
+    XCTAssertTrue([editor.string hasPrefix:@"![](image-"]);
+    NSString *name = [editor.string substringWithRange:NSMakeRange(4,editor.string.length-5)];
+    XCTAssertNotNil([[NSImage alloc] initWithContentsOfURL:[self.directory URLByAppendingPathComponent:name]]);
+    [self waitUntil:^BOOL{
+        return [self.document.html containsString:name] && [[self.document valueForKey:@"isPreviewReady"] boolValue];
+    }];
+    XCTAssertTrue([[self evaluate:@"document.images[0].naturalWidth > 0"] boolValue]);
+    [editor.undoManager undo];
+    XCTAssertEqualObjects(editor.string,@"");
+    MPEditorView *scratch = [[MPEditorView alloc] initWithFrame:NSMakeRect(0,0,300,300)];
+    XCTAssertTrue([scratch pasteImageFromPasteboard:board]);
+    XCTAssertTrue([scratch.string hasPrefix:@"![](data:image/png;base64,"]);
+    [board setString:@"text" forType:NSPasteboardTypeString];
+    XCTAssertFalse([editor pasteImageFromPasteboard:board]);
+    [board releaseGlobally];
+}
+
+- (void)test31OutlineSearchAndTree
+{
+    [self openMarkdown:@"# First\n\n```\n# Not a heading\n```\n\n## Second"];
+    [self.document toggleNavigator:nil];
+    [self.document.windowForSheet.contentView layoutSubtreeIfNeeded];
+    NSView *pane = [self.document valueForKey:@"navigatorView"];
+    XCTAssertGreaterThan(pane.frame.size.width,180);
+    [self waitUntil:^BOOL{ return [[self.document valueForKey:@"headingOffsets"] count] == 2; }];
+    [self.document jumpToHeading:1];
+    MPEditorView *editor = [self.document valueForKey:@"editor"];
+    XCTAssertEqual(editor.selectedRange.location,[editor.string rangeOfString:@"## Second"].location);
+    for (NSString *name in @[@"A.MD",@"B.markdown",@"C.png",@".hidden.md"])
+        [@"# Test" writeToURL:[self.directory URLByAppendingPathComponent:name] atomically:YES encoding:NSUTF8StringEncoding error:nil];
+    NSURL *sub = [self.directory URLByAppendingPathComponent:@"Sub" isDirectory:YES];
+    [NSFileManager.defaultManager createDirectoryAtURL:sub withIntermediateDirectories:YES attributes:nil error:nil];
+    [NSFileManager.defaultManager createSymbolicLinkAtURL:[self.directory URLByAppendingPathComponent:@"loop"]
+                                     withDestinationURL:self.directory error:nil];
+    [self.document showNavigatorForFolder:self.directory];
+    XCTAssertEqualObjects([[MPNavigator documents:self.directory] valueForKey:@"lastPathComponent"],
+                          (@[@"Sub",@"A.MD",@"B.markdown"]));
+    [self.document toggleNavigator:nil];
+    XCTAssertNil([self.document valueForKey:@"navigator"]);
+    [self.document findInPreview:nil];
+    MPPreviewSearch *search = [self.document valueForKey:@"searchBar"];
+    XCTAssertNotNil(search.view.window);
+    NSSearchField *field = nil;
+    for (NSView *v in [(NSStackView *)search.view arrangedSubviews])
+        if ([v isKindOfClass:NSSearchField.class]) field = (NSSearchField *)v;
+    XCTAssertNotNil(field);
+    field.stringValue = @"Second";
+    [search find:NO];
+    [self waitUntil:^BOOL{ return [[self evaluate:@"window.getSelection().toString()"] isEqual:@"Second"]; }];
+    [search hide];
+    XCTAssertNil(search.view.window);
+}
+
+- (void)test31LayoutAndTabs
+{
+    [NSUserDefaults.standardUserDefaults setInteger:2 forKey:@"openLayout"];
+    [NSUserDefaults.standardUserDefaults setBool:YES forKey:@"openInTabs"];
+    [self openMarkdown:@"# Layout"];
+    XCTAssertTrue(self.document.editorVisible);
+    XCTAssertFalse(self.document.previewVisible);
+    XCTAssertEqual(self.document.windowForSheet.tabbingMode,NSWindowTabbingModePreferred);
+}
+
+- (void)test31DiskChangeAndLocalEdits
+{
+    NSURL *url = [self.directory URLByAppendingPathComponent:@"external.md"];
+    [NSUserDefaults.standardUserDefaults setBool:YES forKey:@"reloadExternal"];
+    [self openMarkdown:@"# Original" atURL:url];
+    [NSDocumentController.sharedDocumentController addDocument:self.document];
+    MPEditorView *editor = [self.document valueForKey:@"editor"];
+    editor.selectedRange = NSMakeRange(9,0);
+    XCTAssertTrue([@"# New" writeToURL:url atomically:YES encoding:NSUTF8StringEncoding error:nil]);
+    [self waitUntil:^BOOL{ return [editor.string isEqual:@"# New"]; }];
+    XCTAssertEqual(editor.selectedRange.location,5u);
+    XCTAssertFalse(self.document.isDocumentEdited);
+    [editor insertText:@" local" replacementRange:editor.selectedRange];
+    [self.document updateChangeCount:NSChangeDone];
+    XCTAssertTrue([@"# External" writeToURL:url atomically:YES encoding:NSUTF8StringEncoding error:nil]);
+    [self.document reloadExternalFile];
+    XCTAssertEqualObjects(editor.string,@"# New local");
+    [self.document updateChangeCount:NSChangeCleared];
+}
+
+- (void)test31FoldedYAMLAndLongDocument
+{
+    NSUserDefaults *ud = NSUserDefaults.standardUserDefaults;
+    [ud setBool:YES forKey:@"foldFrontMatter"];
+    [ud setBool:YES forKey:@"wrapCode"];
+    [self openMarkdown:@"---\ntitle: Test\n---\n# Body\n\n```\nfoo\n```"];
+    XCTAssertEqualObjects([self evaluate:@"document.querySelector('details.front-matter').open"],@NO);
+    XCTAssertEqualObjects([self evaluate:@"getComputedStyle(document.querySelector('pre code')).whiteSpace"],@"pre-wrap");
+    MPEditorView *editor = [self.document valueForKey:@"editor"];
+    NSMutableString *text = [NSMutableString string];
+    for (NSInteger i=0;i<1100;i++) [text appendString:@"one two three four five six seven eight nine ten eleven twelve thirteen\n\n"];
+    [editor insertText:text replacementRange:NSMakeRange(0,editor.string.length)];
+    for (NSString *s in @[@"# Last",@" heading"]) [editor insertText:s replacementRange:NSMakeRange(editor.string.length,0)];
+    [self waitUntil:^BOOL{ return [self.document.html containsString:@"Last heading"]; }];
+    XCTAssertFalse([self.document.html containsString:@"front-matter"]);
+}
+
+- (void)test31PDFPagesAndLongCode
+{
+    [NSUserDefaults.standardUserDefaults setBool:YES forKey:@"pdfPageNumbers"];
+    [NSUserDefaults.standardUserDefaults setBool:YES forKey:@"pdfPageBreaks"];
+    NSString *line = [@"START" stringByPaddingToLength:360 withString:@"abcd" startingAtIndex:0];
+    [self openMarkdown:[NSString stringWithFormat:@"# First\n\n```txt\n%@LAST\n```\n\n# Second\n\nFinal",line]];
+    NSURL *url = [self.directory URLByAppendingPathComponent:@"report.pdf"];
+    XCTestExpectation *done = [self expectationWithDescription:@"PDF"];
+    [self.document exportPDFToURL:url replaceExisting:NO completion:^(NSError *error) {
+        XCTAssertNil(error);
+        [done fulfill];
+    }];
+    [self waitForExpectationsWithTimeout:12 handler:nil];
+    PDFDocument *pdf = [[PDFDocument alloc] initWithURL:url];
+    XCTAssertEqual(pdf.pageCount,2u);
+    XCTAssertTrue([[pdf pageAtIndex:0].string containsString:@"LAST"]);
+    XCTAssertTrue([[pdf pageAtIndex:1].string containsString:@"Final"]);
+    XCTAssertEqualObjects([pdf pageAtIndex:1].annotations.lastObject.contents,@"2 / 2");
+    XCTAssertTrue([pdf pageAtIndex:1].annotations.lastObject.shouldPrint);
 }
 
 @end

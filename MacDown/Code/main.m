@@ -7,8 +7,11 @@
 //
 
 #import <Cocoa/Cocoa.h>
+#import "MPExport.h"
 
 int main(int argc, const char * argv[])
 {
+    if (argc == 4 && !strcmp(argv[1], "--macdown-export"))
+        @autoreleasepool { return MPExportCommand(argv[2], argv[3]); }
     return NSApplicationMain(argc, argv);
 }

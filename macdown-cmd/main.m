@@ -16,12 +16,16 @@ int main(int argc, const char *argv[])
 {
     @autoreleasepool
     {
-        MPArgumentProcessor *args = [[MPArgumentProcessor alloc] init];
-        if (args.printsHelp)
-            [args printHelp:YES];
-        else if (args.printsVersion)
-            [args printVersion:YES];
-
+        BOOL exporting = argc > 1 && !strcmp(argv[1],"--export");
+        MPArgumentProcessor *args = nil;
+        if (!exporting)
+        {
+            args = [[MPArgumentProcessor alloc] init];
+            if (args.printsHelp)
+                [args printHelp:YES];
+            else if (args.printsVersion)
+                [args printVersion:YES];
+        }
         NSWorkspace *workspace = NSWorkspace.sharedWorkspace;
         // 原版和维护版使用同一标识，优先启动安装此命令的应用。
         NSURL *app = NSBundle.mainBundle.executableURL.URLByResolvingSymlinksInPath;
@@ -32,6 +36,19 @@ int main(int argc, const char *argv[])
         if (!app)
         {
             fprintf(stderr, "macdown: MacDown+.app not found.\n");
+            return EXIT_FAILURE;
+        }
+
+        if (exporting)
+        {
+            if (argc != 4)
+            {
+                fprintf(stderr, "usage: macdown --export output.pdf|output.html input.md\n");
+                return EXIT_FAILURE;
+            }
+            const char *path = [NSBundle bundleWithURL:app].executableURL.fileSystemRepresentation;
+            if (path) execl(path, path, "--macdown-export", argv[2], argv[3], (char *)NULL);
+            perror("macdown");
             return EXIT_FAILURE;
         }
 

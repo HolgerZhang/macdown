@@ -26,11 +26,13 @@ typedef NS_ENUM(NSUInteger, MPCodeBlockAccessoryType)
 @property (weak) id<MPRendererDataSource> dataSource;
 @property (weak) id<MPRendererDelegate> delegate;
 
+- (void)cancelPendingParse;
 - (void)parseAndRenderNow;
 - (void)renderIfPreferencesChanged;
 - (void)render;
 
 - (NSString *)currentHtml;
+@property (readonly, copy) NSString *renderedMarkdown;
 - (BOOL)hasCurrentHTML;
 - (NSArray<NSURL *> *)previewScriptURLs;
 - (NSString *)HTMLForExportWithStyles:(BOOL)withStyles

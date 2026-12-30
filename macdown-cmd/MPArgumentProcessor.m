@@ -39,7 +39,7 @@
     options.applicationName = ^{ return kMPApplicationName; };
     options.printHelpHeader = ^{
         NSString *fmt =
-            @"usage: %@ [file ...]\n\nOptions:";
+            @"usage: %@ [file ...]\n       macdown --export output.pdf|output.html input.md\n\nOptions:";
         return [NSString stringWithFormat:fmt, kMPCommandName];
     };
     [options registerOption:'v' long:kMPVersionKey

@@ -43,12 +43,35 @@
                           [app.bundleIdentifier stringByAppendingString:@".quicklook"]);
     XCTAssertEqualObjects(plugin.infoDictionary[@"CFBundleVersion"],
                           app.infoDictionary[@"CFBundleVersion"]);
+    // A running pre-embedding extension still reads this file after an in-place upgrade.
     XCTAssertNotNil([plugin URLForResource:@"Preview" withExtension:@"html"]);
     NSDictionary *extension = plugin.infoDictionary[@"NSExtension"];
     XCTAssertEqualObjects(extension[@"NSExtensionPointIdentifier"], @"com.apple.quicklook.preview");
     NSDictionary *attributes = extension[@"NSExtensionAttributes"];
     XCTAssertEqualObjects(attributes[@"QLIsDataBasedPreview"], @YES);
     XCTAssertEqualObjects(attributes[@"QLSupportedContentTypes"], @[@"net.daringfireball.markdown"]);
+}
+
+- (void)testRepeatedPreviewsWithoutTemplateFile
+{
+    NSBundle *bundle = [NSBundle bundleForClass:MPQuickLookRenderer.class];
+    XCTAssertNil([bundle URLForResource:@"Preview" withExtension:@"html"]);
+    NSString *first = [self previewForMarkdown:@"# First document"];
+    XCTAssertTrue([first containsString:@"<h1>First document</h1>"]);
+
+    NSMutableString *markdown = [NSMutableString stringWithString:@"# 第二篇\n\n"];
+    for (NSUInteger i = 1; i <= 166; i++)
+        [markdown appendFormat:@"## 第 %lu 节\n\n正文内容。\n\n", (unsigned long)i];
+    [markdown appendString:@"**文档末尾**"];
+    NSString *page = [self previewForMarkdown:markdown];
+    XCTAssertTrue([page hasPrefix:@"<!doctype html>"]);
+    XCTAssertTrue([page containsString:@"default-src 'none'"]);
+    XCTAssertTrue([page containsString:@"<h1>第二篇</h1>"]);
+    XCTAssertTrue([page containsString:@"<h2>第 166 节</h2>"]);
+    XCTAssertTrue([page containsString:@"<strong>文档末尾</strong>"]);
+    XCTAssertTrue([page containsString:@"</body>\n</html>"]);
+    XCTAssertFalse([page containsString:@"{{body}}"]);
+    XCTAssertFalse([page containsString:@"First document"]);
 }
 
 - (void)testFormattedMarkdown

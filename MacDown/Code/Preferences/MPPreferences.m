@@ -61,6 +61,13 @@ static NSString * const kMPDefaultHtmlStyleName = @"GitHub2";
                              object:self];
         }];
     }
+    NSUserDefaults *defaults = self.userDefaults;
+    if (![defaults objectForKey:@"appearanceMode"])
+    {
+        BOOL original = [self.editorStyleName isEqual:kMPDefaultEditorThemeName] &&
+            [self.htmlStyleName isEqual:kMPDefaultHtmlStyleName] && !self.htmlHighlightingThemeName.length;
+        [defaults setObject:original ? @"system" : @"custom" forKey:@"appearanceMode"];
+    }
     [self loadDefaultUserDefaults];
     self.latestVersionInstalled = version;
     return self;

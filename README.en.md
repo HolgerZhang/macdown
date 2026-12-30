@@ -8,10 +8,12 @@ MacDown+ is an open source Markdown editor for macOS. Write on the left and see 
 
 ## Writing with MacDown+
 
+Press ⌘, for Settings. Appearance follows macOS with separate editor, preview and code themes for light and dark mode. Press ⌃⌘S for the outline or file tree, ⌘L to go to a line and ⇧⌘F to search the preview. The [user guide](MacDown/Resources/en.lproj/help.md) covers shortcuts, screenshots, reloading and settings transfer.
+
 - **Editing and preview**　WKWebView supports outline links, synchronized scrolling and zoom. Choose a dark editor theme independently of the preview stylesheet. With list completion enabled, press Return after `- [x] Done` to create an unchecked task.
-- **Code, math and diagrams**　Task checkboxes, math, Mermaid and Graphviz are enabled by default. You can turn each off in Rendering settings. The bundled libraries work offline. Open the [diagram examples](assets/demo.md) to try them.
+- **Code, math and diagrams**　Task checkboxes, math, Mermaid and Graphviz are enabled by default. You can turn them off in Markdown and Preview & Export settings. The bundled libraries work offline. Open the [diagram examples](assets/demo.md) to try them.
 - **Quick Look and export**　Select a Markdown file in Finder and press Space. The read-only extension handles regular UTF-8 files up to 4 MiB. Print and PDF export use Page Setup margins. HTML export offers optional styles and syntax highlighting.
-- **Command line**　Install `macdown` in Terminal settings. Use `macdown "Reading notes.md"` to open or create a file, or `printf '# Draft\n' | macdown` to start a draft. Supported installation directories include `/opt/homebrew/bin` and `/usr/local/bin`.
+- **Command line**　Install `macdown` in Terminal settings. Use `macdown "Reading notes.md"` to open or create a file, or `printf '# Draft\n' | macdown` to start a draft. Use `macdown --export notes.pdf notes.md` or `macdown --export notes.html notes.md` to create a new file. Supported installation directories include `/opt/homebrew/bin` and `/usr/local/bin`.
 
 Preview uses an in-memory page. It writes no temporary HTML beside your document and grants WebKit no root directory access. Document scripts are disabled in preview. Remote images still contact their servers. **Export preserves raw HTML.** Inspect unfamiliar content before opening an exported file in a browser. See [preview and file access](docs/modernization.en.md) for details.
 

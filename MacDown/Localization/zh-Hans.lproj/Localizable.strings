@@ -148,3 +148,7 @@
 
 /* Shell utility status */
 "Command path in use" = "命令路径已被占用";
+
+"Go to Line" = "跳转到行";
+"Go" = "跳转";
+"YAML front matter" = "YAML 页头";

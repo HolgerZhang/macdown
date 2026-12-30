@@ -80,7 +80,7 @@
 "bMu-UN-Yfx.title" = "插件";
 
 /* Class = "NSMenuItem"; title = "Preferences…"; ObjectID = "BOF-NM-1cW"; */
-"BOF-NM-1cW.title" = "偏好设置…";
+"BOF-NM-1cW.title" = "设置…";
 
 /* Class = "NSMenuItem"; title = "Use Selection for Find"; ObjectID = "buJ-ug-pKt"; */
 "buJ-ug-pKt.title" = "在所选范围中查找";
@@ -352,3 +352,21 @@
 /* Class = "NSMenuItem"; title = "New Paragraph"; ObjectID = "zHE-JL-8eu"; */
 "zHE-JL-8eu.title" = "新段落";
 
+
+"mDp-Nv-00A.title" = "打开文件夹…";
+
+"mDp-Nv-01A.title" = "侧边栏";
+
+"mDp-Nv-02A.title" = "行号";
+
+"mDp-Nv-03A.title" = "不可见字符";
+
+"mDp-Nv-04A.title" = "跳转到行…";
+
+"mDp-Nv-05A.title" = "在预览中查找…";
+
+"mDp-Nv-06A.title" = "放大";
+
+"mDp-Nv-07A.title" = "缩小";
+
+"mDp-Nv-08A.title" = "实际大小";

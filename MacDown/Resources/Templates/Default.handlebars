@@ -15,6 +15,20 @@ img { max-width: 100%; }
 {{{ this }}}
 {{/each }}
 
+<style>
+.front-matter summary { cursor: pointer; font-weight: 600; }
+{{#if wrapCode}}
+pre, pre code { white-space: pre-wrap !important; overflow-wrap: anywhere !important; }
+{{/if}}
+@media print {
+  body, body * { background-color: white !important; color: black !important; text-shadow: none !important; }
+  pre, pre code { white-space: pre-wrap !important; overflow-wrap: anywhere !important;
+    overflow: visible !important; max-height: none !important; word-break: normal !important; }
+  {{#if pageBreaks}}
+  body > h1:not(:first-child) { break-before: page; page-break-before: always; }
+  {{/if}}
+}
+</style>
 </head>
 
 <body>

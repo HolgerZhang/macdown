@@ -107,7 +107,7 @@ BOOL MPStringIsNewline(NSString *str)
 
 NSString *MPStylePathForName(NSString *name)
 {
-    if (!name)
+    if (!name.length)
         return nil;
     if (![name hasExtension:kMPStyleFileExtension])
         name = [name stringByAppendingPathExtension:kMPStyleFileExtension];
