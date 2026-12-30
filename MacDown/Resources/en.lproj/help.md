@@ -1,8 +1,8 @@
-# MacDown User Guide
+# MacDown+ User Guide
 
 [HolgerZhang/macdown](https://github.com/HolgerZhang/macdown) · [Releases](https://github.com/HolgerZhang/macdown/releases/latest) · [简体中文](https://github.com/HolgerZhang/macdown/blob/modernize/arm64/MacDown/Resources/zh-Hans.lproj/help.md)
 
-Welcome to MacDown, maintained by Holger Zhang. This guide is a Markdown document. Edit a heading or the list below and watch the preview change. Save a copy in your own folder to keep your edits.
+Welcome to MacDown+, maintained by Holger Zhang. This guide is a Markdown document. Edit a heading or the list below and watch the preview change. Save a copy in your own folder to keep your edits.
 
 - [x] Open a Markdown document
 - [ ] Press Return at the end of this line to add a task
@@ -25,7 +25,7 @@ Editor themes control the text and window appearance. Try Mou Night for a dark e
 | Heading | `# Title` through `###### Title` | Underline a title with `===` or `---` for levels one and two |
 | Bold | `**text**` or `__text__` | ⌘B |
 | Italics | `*text*` or `_text_` | ⌘I |
-| Link | `[Project](https://github.com/HolgerZhang/macdown "MacDown")` | The title is optional |
+| Link | `[Project](https://github.com/HolgerZhang/macdown "MacDown+")` | The title is optional |
 | Email and URLs | `<name@example.com>` or `<https://example.com>` | Use angle brackets |
 | Image | `![Description](images/photo.png)` | Relative paths start in the document folder |
 | Divider | `***` or `---` | Leave a blank line above it |
@@ -55,7 +55,7 @@ Enable the table of contents and type `[TOC]` in its own paragraph to create hea
 Enable fenced code blocks in Markdown settings. Enclose code in three backticks or tildes and add a language to the opening line. Code highlighting, Mermaid and Graphviz work offline. Turn a diagram option off in Rendering settings to see the source.
 
 ```swift
-let editor = "MacDown"
+let editor = "MacDown+"
 print(editor)
 ```
 
@@ -85,7 +85,7 @@ Select a Markdown file in Finder and press Space to read text, tables and tasks 
 
 ## Versions and updates
 
-About MacDown shows the version and build number. Check for Updates uses the [stable feed](https://github.com/HolgerZhang/macdown/blob/modernize/arm64/Updates/stable.xml) for this fork. Enabling pre-releases in General settings selects the [testing feed](https://github.com/HolgerZhang/macdown/blob/modernize/arm64/Updates/testing.xml). Choose Contribute to MacDown in the Help menu for the contribution guide.
+About MacDown+ shows the version and build number. Check for Updates uses the [stable feed](https://github.com/HolgerZhang/macdown/blob/modernize/arm64/Updates/stable.xml) for this fork. Enabling pre-releases in General settings selects the [testing feed](https://github.com/HolgerZhang/macdown/blob/modernize/arm64/Updates/testing.xml). Choose Contribute to MacDown+ in the Help menu for the contribution guide.
 
 [source]: https://github.com/HolgerZhang/macdown
 

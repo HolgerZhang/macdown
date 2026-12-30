@@ -43,12 +43,12 @@ def main():
     run(XCODEBUILD, '-workspace', 'MacDown.xcworkspace', '-scheme', 'MacDown',
         '-configuration', 'Release', '-destination', 'generic/platform=macOS',
         '-derivedDataPath', derived, 'build')
-    source = derived / 'Build/Products/Release/MacDown.app'
+    source = derived / 'Build/Products/Release/MacDown+.app'
     with (source / 'Contents/Info.plist').open('rb') as f:
         info = plistlib.load(f)
     version = info['MPDisplayVersion']
     output = build / version
-    archive = build / f'MacDown-{version}-universal.zip'
+    archive = build / f'MacDownPlus-{version}-universal.zip'
     if output.exists() or archive.exists():
         parser.error(f'请先移走需要保留的同版本产物，输出路径为 {output} 和 {archive}')
 
@@ -69,7 +69,7 @@ def main():
         package.rename(archive)
     print(output / app.name, archive, sep='\n')
     print(f"""<item>
-  <title>MacDown {version}</title>
+  <title>MacDown+ {version}</title>
   <sparkle:minimumSystemVersion>{info['LSMinimumSystemVersion']}</sparkle:minimumSystemVersion>
   <enclosure url="https://github.com/HolgerZhang/macdown/releases/download/v{version}/{archive.name}"
              sparkle:version="{info['CFBundleVersion']}" sparkle:shortVersionString="{version}"

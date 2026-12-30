@@ -23,10 +23,15 @@ int main(int argc, const char *argv[])
             [args printVersion:YES];
 
         NSWorkspace *workspace = NSWorkspace.sharedWorkspace;
-        NSURL *app = [workspace URLForApplicationWithBundleIdentifier:kMPApplicationBundleIdentifier];
+        // 原版和维护版使用同一标识，优先启动安装此命令的应用。
+        NSURL *app = NSBundle.mainBundle.executableURL.URLByResolvingSymlinksInPath;
+        for (int i = 0; i < 4; i++)   // Contents/SharedSupport/bin/macdown
+            app = app.URLByDeletingLastPathComponent;
+        if (![[NSBundle bundleWithURL:app].bundleIdentifier isEqual:kMPApplicationBundleIdentifier])
+            app = [workspace URLForApplicationWithBundleIdentifier:kMPApplicationBundleIdentifier];
         if (!app)
         {
-            fprintf(stderr, "macdown: MacDown.app not found.\n");
+            fprintf(stderr, "macdown: MacDown+.app not found.\n");
             return EXIT_FAILURE;
         }
 

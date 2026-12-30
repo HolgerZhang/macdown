@@ -1832,12 +1832,12 @@ static NSString * const kMPWordCountScript =
 
 #define OPEN_FAIL_ALERT_INFORMATIVE NSLocalizedString( \
 @"Please check the path of your link is correct. Turn on \
-“Automatically create link targets” If you want MacDown to \
+“Automatically create link targets” If you want MacDown+ to \
 create nonexistent link targets for you.", \
 @"preview navigation error information")
 
 #define AUTO_CREATE_FAIL_ALERT_INFORMATIVE NSLocalizedString( \
-@"MacDown can’t create a file for the clicked link because \
+@"MacDown+ can’t create a file for the clicked link because \
 the current file is not saved anywhere yet. Save the \
 current file somewhere to enable this feature.", \
 @"preview navigation error information")
@@ -1926,7 +1926,7 @@ current file somewhere to enable this feature.", \
         alert.messageText = [NSString stringWithFormat:template,
                              url.lastPathComponent];
         alert.informativeText = self.fileURL ? NSLocalizedString(
-            @"MacDown can only create files inside the current document’s folder.",
+            @"MacDown+ can only create files inside the current document’s folder.",
             @"preview navigation error information") : AUTO_CREATE_FAIL_ALERT_INFORMATIVE;
         [alert beginSheetModalForWindow:self.windowForSheet completionHandler:nil];
         return;

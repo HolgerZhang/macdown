@@ -8,6 +8,8 @@
 
 #import <XCTest/XCTest.h>
 #import "MPPreferences.h"
+#import "MPUtilities.h"
+#import "MPGlobals.h"
 
 @interface MPPreferencesTests : XCTestCase
 @property MPPreferences *preferences;
@@ -30,6 +32,29 @@
     self.preferences.editorBaseFontInfo = self.oldFontInfo;
     [self.preferences synchronize];
     [super tearDown];
+}
+
+- (void)testProductIdentityKeepsExistingSettingsAndDocuments
+{
+    NSBundle *app = NSBundle.mainBundle;
+    XCTAssertEqualObjects(app.infoDictionary[@"CFBundleDisplayName"], @"MacDown+");
+    XCTAssertEqualObjects(app.infoDictionary[@"CFBundleName"], kMPApplicationName);
+    XCTAssertEqualObjects(app.bundleIdentifier, kMPApplicationBundleIdentifier);
+    XCTAssertTrue([NSApp.mainMenu.itemArray.firstObject.submenu.itemArray.firstObject.title
+        containsString:kMPApplicationName]);
+    NSString *support = NSSearchPathForDirectoriesInDomains(NSApplicationSupportDirectory,
+        NSUserDomainMask, YES).firstObject;
+    XCTAssertEqualObjects(MPDataDirectory(nil),
+                          [support stringByAppendingPathComponent:@"MacDown"]);
+    XCTAssertTrue([NSFileManager.defaultManager fileExistsAtPath:MPThemePathForName(@"Writer")]);
+    XCTAssertTrue([NSFileManager.defaultManager fileExistsAtPath:MPStylePathForName(@"GitHub2")]);
+    NSBundle *quickLook = [NSBundle bundleWithURL:[app.builtInPlugInsURL
+        URLByAppendingPathComponent:@"MacDownQuickLook.appex"]];
+    XCTAssertEqualObjects(quickLook.infoDictionary[@"CFBundleDisplayName"], kMPApplicationName);
+    XCTAssertEqualObjects(quickLook.bundleIdentifier,
+                          [app.bundleIdentifier stringByAppendingString:@".quicklook"]);
+    for (NSString *key in @[@"CFBundleVersion", @"MPDisplayVersion"])
+        XCTAssertEqualObjects(quickLook.infoDictionary[key], app.infoDictionary[key]);
 }
 
 - (void)testFont

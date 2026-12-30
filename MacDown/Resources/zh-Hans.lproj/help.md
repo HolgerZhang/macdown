@@ -1,8 +1,8 @@
-# MacDown 使用指南
+# MacDown+ 使用指南
 
 [HolgerZhang/macdown](https://github.com/HolgerZhang/macdown) · [正式版](https://github.com/HolgerZhang/macdown/releases/latest) · [English](https://github.com/HolgerZhang/macdown/blob/modernize/arm64/MacDown/Resources/en.lproj/help.md)
 
-欢迎使用由 Holger Zhang 维护的 MacDown。这份指南本身就是一篇 Markdown 文档。试着修改编辑区中的标题或下面的列表，观察预览的变化。需要保留练习内容时，请另存为自己的文件。
+欢迎使用由 Holger Zhang 维护的 MacDown+。这份指南本身就是一篇 Markdown 文档。试着修改编辑区中的标题或下面的列表，观察预览的变化。需要保留练习内容时，请另存为自己的文件。
 
 - [x] 打开一篇 Markdown 文档
 - [ ] 在这一行末尾按回车键，添加新任务
@@ -25,7 +25,7 @@
 | 标题 | `# 标题` 到 `###### 标题` | 一、二级标题也可在下一行加 `===` 或 `---` |
 | 粗体 | `**文字**` 或 `__文字__` | ⌘B |
 | 斜体 | `*文字*` 或 `_文字_` | ⌘I |
-| 链接 | `[项目](https://github.com/HolgerZhang/macdown "MacDown")` | 标题可省略 |
+| 链接 | `[项目](https://github.com/HolgerZhang/macdown "MacDown+")` | 标题可省略 |
 | 邮件和网址 | `<name@example.com>` 或 `<https://example.com>` | 尖括号内可使用邮箱或网址 |
 | 图片 | `![说明](images/photo.png)` | 相对路径从文档所在目录开始 |
 | 分隔线 | `***` 或 `---` | 上方留空行 |
@@ -55,7 +55,7 @@ Markdown 设置中可以分别启用删除线 `~~文字~~`、下划线 `_文字_
 在 Markdown 设置中开启围栏代码块。用三个反引号或三个波浪号包围代码，首行注明语言。渲染设置中的代码高亮、Mermaid 和 Graphviz 都可以离线使用。关闭图表功能时会显示源码。
 
 ```swift
-let editor = "MacDown"
+let editor = "MacDown+"
 print(editor)
 ```
 
@@ -85,7 +85,7 @@ digraph G { "笔记" -> "HTML"
 
 ## 版本和更新
 
-在“关于 MacDown”中查看版本和构建号。检查更新会读取本项目的[稳定版清单](https://github.com/HolgerZhang/macdown/blob/modernize/arm64/Updates/stable.xml)。在通用设置中勾选包含预发行版本后会改读[测试版清单](https://github.com/HolgerZhang/macdown/blob/modernize/arm64/Updates/testing.xml)。从“帮助”菜单选择“参与 MacDown 项目”可以查看贡献指南。
+在“关于 MacDown+”中查看版本和构建号。检查更新会读取本项目的[稳定版清单](https://github.com/HolgerZhang/macdown/blob/modernize/arm64/Updates/stable.xml)。在通用设置中勾选包含预发行版本后会改读[测试版清单](https://github.com/HolgerZhang/macdown/blob/modernize/arm64/Updates/testing.xml)。从“帮助”菜单选择“参与 MacDown+ 项目”可以查看贡献指南。
 
 [source]: https://github.com/HolgerZhang/macdown
 

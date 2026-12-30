@@ -86,8 +86,8 @@
     NSBundle *bundle = NSBundle.mainBundle;
     NSString *locale = bundle.preferredLocalizations.firstObject;
     NSDictionary *titles = @{
-        @"zh-Hans": @[@"MacDown 使用指南", @"参与 MacDown 项目"],
-        @"en": @[@"MacDown User Guide", @"Contribute to MacDown"],
+        @"zh-Hans": @[@"MacDown+ 使用指南", @"参与 MacDown+ 项目"],
+        @"en": @[@"MacDown+ User Guide", @"Contribute to MacDown+"],
     };
     self.continueAfterFailure = NO;
     for (NSString *resource in @[@"help", @"contribute"])

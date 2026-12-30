@@ -26,9 +26,8 @@ static NSString *MPDataRootDirectory(void)
                                                 NSUserDomainMask, YES);
         NSCAssert(paths.count > 0,
                   @"Cannot find directory for NSApplicationSupportDirectory.");
-        NSDictionary *infoDictionary = [NSBundle mainBundle].infoDictionary;
-        path = [NSString pathWithComponents:@[paths[0],
-                                              infoDictionary[@"CFBundleName"]]];
+        // MacDown+ 沿用已有的主题、样式和插件，不随产品显示名称迁移。
+        path = [paths.firstObject stringByAppendingPathComponent:@"MacDown"];
     });
     return path;
 }

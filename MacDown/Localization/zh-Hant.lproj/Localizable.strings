@@ -141,7 +141,7 @@
 "This link can’t be opened in the preview." = "無法在預覽中打開此連結。";
 
 /* preview navigation */
-"MacDown can only create files inside the current document’s folder." = "MacDown 只能在目前文件所在的資料夾及其子資料夾中新增檔案。";
+"MacDown+ can only create files inside the current document’s folder." = "MacDown+ 只能在目前文件所在的資料夾及其子資料夾中新增檔案。";
 
 /* Shell utility status */
 "Command path in use" = "指令路徑已被佔用";
