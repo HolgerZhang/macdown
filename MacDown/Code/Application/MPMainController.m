@@ -107,6 +107,8 @@ NS_INLINE void treat(void)
         setEventHandler:self
             andSelector:@selector(openUrlSchemeAppleEvent:withReplyEvent:)
           forEventClass:kInternetEventClass andEventID:kAEGetURL];
+    // 后台启动或锁屏时可能一直收不到 applicationDidBecomeActive:。
+    [self openPendingCommand];
 }
 
 // Open a file from a browser with url of the form :
@@ -248,17 +250,12 @@ NS_INLINE void treat(void)
 - (BOOL)applicationShouldHandleReopen:(NSApplication *)sender hasVisibleWindows:(BOOL)visible
 {
     // 已经处于前台时再次执行命令不会触发 applicationDidBecomeActive:。
-    if (!self.preferences.filesToOpen.count && !self.preferences.pipedContentFileToOpen)
-        return YES;
-    [self openPendingPipedContent];
-    [self openPendingFiles];
-    return NO;
+    return ![self openPendingCommand];
 }
 
 - (void)applicationDidBecomeActive:(NSNotification *)notification
 {
-    [self openPendingPipedContent];
-    [self openPendingFiles];
+    [self openPendingCommand];
     treat();
 }
 
@@ -310,6 +307,15 @@ NS_INLINE void treat(void)
                 [manager copyItemAtURL:fileSource toURL:fileTarget error:NULL];
         }
     }
+}
+
+- (BOOL)openPendingCommand
+{
+    if (!self.preferences.filesToOpen.count && !self.preferences.pipedContentFileToOpen)
+        return NO;
+    [self openPendingPipedContent];
+    [self openPendingFiles];
+    return YES;
 }
 
 - (void)openPendingFiles
