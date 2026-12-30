@@ -1,8 +1,8 @@
 # MacDown+ 图表示例 / Diagram examples
 
-在 Markdown 设置中开启围栏代码块，再在渲染设置中开启 Mermaid 和 Graphviz。用 MacDown+ 打开本文可离线查看五张图。关闭图表选项可查看对应源码。
+围栏代码块、Mermaid 和 Graphviz 默认开启。用 MacDown+ 打开本文可离线查看五张图。关闭图表选项可查看对应源码。
 
-Enable fenced code blocks in Markdown settings, then enable Mermaid and Graphviz in Rendering settings. Open this file in MacDown+ to view five diagrams offline. Turn off a diagram option to see its source.
+Fenced code blocks, Mermaid and Graphviz are enabled by default. Open this file in MacDown+ to view five diagrams offline. Turn off a diagram option to see its source.
 
 ## Mermaid
 

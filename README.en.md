@@ -9,7 +9,7 @@ MacDown+ is an open source Markdown editor for macOS. Write on the left and see 
 ## Writing with MacDown+
 
 - **Editing and preview**　WKWebView supports outline links, synchronized scrolling and zoom. Choose a dark editor theme independently of the preview stylesheet. With list completion enabled, press Return after `- [x] Done` to create an unchecked task.
-- **Code, math and diagrams**　Enable fenced code blocks in Markdown settings. Choose highlighting, math, Mermaid and Graphviz in Rendering settings. The bundled libraries work offline. Open the [diagram examples](assets/demo.md) to try them.
+- **Code, math and diagrams**　Task checkboxes, math, Mermaid and Graphviz are enabled by default. You can turn each off in Rendering settings. The bundled libraries work offline. Open the [diagram examples](assets/demo.md) to try them.
 - **Quick Look and export**　Select a Markdown file in Finder and press Space. The read-only extension handles regular UTF-8 files up to 4 MiB. Print and PDF export use Page Setup margins. HTML export offers optional styles and syntax highlighting.
 - **Command line**　Install `macdown` in Terminal settings. Use `macdown "Reading notes.md"` to open or create a file, or `printf '# Draft\n' | macdown` to start a draft. Supported installation directories include `/opt/homebrew/bin` and `/usr/local/bin`.
 

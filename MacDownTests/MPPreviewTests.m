@@ -61,7 +61,7 @@
         @"markdownManualRender": @NO, @"editorShowWordCount": @YES,
         @"extensionFencedCode": @YES, @"htmlSyntaxHighlighting": @YES,
         @"htmlMathJax": @NO, @"htmlTaskList": @YES, @"htmlRendersTOC": @NO,
-        @"extensionFootnotes": @YES, @"htmlDetectFrontMatter": @YES,
+        @"extensionFootnotes": @YES, @"extensionSuperscript": @NO, @"htmlDetectFrontMatter": @YES,
         @"htmlCodeBlockAccessory": @(MPCodeBlockAccessoryNone),
         @"htmlMermaid": @NO, @"htmlGraphviz": @NO,
         @"editorSyncScrolling": @YES, @"htmlLineNumbers": @NO,
@@ -360,25 +360,39 @@
     [self waitForExpectationsWithTimeout:8 handler:nil];
 }
 
-- (void)testPlainDocumentsSkipDiagramEngines
+- (void)testPlainDocumentsSkipDiagramAndMathEngines
 {
     MPPreferences.sharedInstance.htmlGraphviz = YES;
     MPPreferences.sharedInstance.htmlMermaid = YES;
+    MPPreferences.sharedInstance.htmlMathJax = YES;
     [self openMarkdown:@"plain document"];
     MPRenderer *renderer = [self.document valueForKey:@"renderer"];
     NSArray *names = [renderer.previewScriptURLs valueForKey:@"lastPathComponent"];
     XCTAssertFalse([names containsObject:@"mermaid.min.js"]);
     XCTAssertFalse([names containsObject:@"viz.js"]);
+    XCTAssertFalse([names containsObject:@"tex-mml-svg.js"]);
     NSString *html = [renderer HTMLForExportWithStyles:NO highlighting:YES];
     XCTAssertFalse([html containsString:@"macDownDiagrams"]);
+    XCTAssertFalse([html containsString:@"window.MathJax"]);
 }
 
-- (void)testGuideRendersLocalExamples
+- (void)testMathMLWithoutTeXLoadsMathEngine
+{
+    MPPreferences.sharedInstance.htmlMathJax = YES;
+    [self openMarkdown:@"<math><msup><mi>x</mi><mn>2</mn></msup></math>"];
+    XCTAssertEqualObjects([self evaluate:@"document.querySelectorAll('mjx-container svg').length"], @1);
+}
+
+- (void)testGuideRendersLocalExamplesWithDefaultSettings
 {
     MPPreferences *prefs = MPPreferences.sharedInstance;
-    prefs.htmlGraphviz = YES;
-    prefs.htmlMermaid = YES;
-    prefs.htmlMathJax = YES;
+    // 恢复注册默认值，并覆盖旧版常见的上标设置，避免 ^ 拆开公式。
+    for (NSString *key in @[@"htmlTaskList", @"htmlMermaid", @"htmlGraphviz", @"htmlMathJax"])
+    {
+        [prefs.userDefaults removeObjectForKey:key];
+        XCTAssertEqualObjects([prefs valueForKey:key], @YES, @"%@", key);
+    }
+    prefs.extensionSuperscript = YES;
     NSURL *url = [NSBundle.mainBundle URLForResource:@"help" withExtension:@"md"];
     NSString *help = [NSString stringWithContentsOfURL:url encoding:NSUTF8StringEncoding error:NULL];
     XCTAssertTrue(help.length > 0);
@@ -389,8 +403,23 @@
     XCTAssertEqualObjects([self evaluate:@"document.querySelectorAll('table tr').length"], @9);
     XCTAssertEqualObjects([self evaluate:@"document.querySelectorAll('tr td:nth-child(4)').length"], @0);
     XCTAssertEqualObjects([self evaluate:@"document.querySelectorAll('input[type=checkbox]').length"], @3);
+    XCTAssertEqualObjects([self evaluate:@"document.querySelectorAll('input[type=checkbox]:checked').length"], @1);
     XCTAssertEqualObjects([self evaluate:@"document.querySelectorAll('img[src^=http], script[src]').length"], @0);
     XCTAssertTrue([[self evaluate:@"document.body.innerText"] containsString:@"HolgerZhang/macdown"]);
+}
+
+- (void)testDisabledPreviewFeaturesKeepTaskAndDiagramSource
+{
+    MPPreferences *prefs = MPPreferences.sharedInstance;
+    prefs.htmlTaskList = NO;
+    prefs.htmlMermaid = NO;
+    prefs.htmlGraphviz = NO;
+    prefs.htmlMathJax = NO;
+    [self openMarkdown:@"- [x] Task\n\n```mermaid\ngraph LR\n A-->B\n```\n\n"
+                        @"```dot\ndigraph G { A -> B }\n```\n\n$$x^2$$"];
+    XCTAssertEqualObjects([self evaluate:@"document.querySelectorAll('pre code').length"], @2);
+    XCTAssertEqualObjects([self evaluate:@"document.querySelectorAll('input, img.macdown-diagram, mjx-container').length"], @0);
+    XCTAssertTrue([[self evaluate:@"document.body.innerText"] containsString:@"[x] Task"]);
 }
 
 - (void)testMathIsRenderedByLocalScripts

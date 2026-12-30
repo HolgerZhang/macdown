@@ -46,8 +46,8 @@ xcodebuild -workspace MacDown.xcworkspace -scheme MacDown \
 
 | Action | Expected result |
 | --- | --- |
-| Open both Help menu items in Simplified Chinese and English | Titles and content follow the selected language. Links lead to HolgerZhang/macdown. With the corresponding options enabled, the guide shows two diagrams, two equations and three checkboxes. |
-| Open the [diagram examples](../assets/demo.md) with both engines enabled | All five diagrams display content. Introduce a syntax error in one block and confirm the others and their neighboring paragraphs remain visible. |
+| Open both Help menu items in Simplified Chinese and English | Titles and content follow the selected language. Links lead to HolgerZhang/macdown. With default settings, the guide shows two diagrams, two equations and three checkboxes. |
+| Open the [diagram examples](../assets/demo.md) with the default diagram settings | All five diagrams display content. Introduce a syntax error in one block and confirm the others and their neighboring paragraphs remain visible. |
 | Open a document with relative images in a read-only folder. Scroll a long document with headings and code comments | Local images load and no new HTML appears in the folder. Scrolling down moves the preview forward consistently. |
 | Edit the last line in manual preview mode and export a PDF directly | The PDF includes the edited line. Page Setup margins are applied once. |
 | Select a Markdown file in Finder and press Space | An outline, tables and read-only tasks are visible. The system QLPreviewView can also display the extension output. |

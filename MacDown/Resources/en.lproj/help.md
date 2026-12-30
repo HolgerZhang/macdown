@@ -8,7 +8,7 @@ Welcome to MacDown+, maintained by Holger Zhang. This guide is a Markdown docume
 - [ ] Press Return at the end of this line to add a task
 - [ ] Press Return on an empty item to finish the list
 
-Enable list prefix completion in Editor settings. New tasks start unchecked even after a completed task. Edit `[x]`, `[X]` or `[ ]` in the source. Preview checkboxes are read-only. Press ⌘Z to undo the line break and prefix together.
+Enable list prefix completion in Editor settings. New tasks start unchecked even after a completed task. Edit `[x]`, `[X]` or `[ ]` in the source. Preview shows read-only checkboxes by default. Press ⌘Z to undo the line break and prefix together.
 
 ## Editing and preview
 
@@ -52,7 +52,7 @@ Enable the table of contents and type `[TOC]` in its own paragraph to create hea
 
 ### Code and diagrams
 
-Enable fenced code blocks in Markdown settings. Enclose code in three backticks or tildes and add a language to the opening line. Code highlighting, Mermaid and Graphviz work offline. Turn a diagram option off in Rendering settings to see the source.
+Enclose code in three backticks or tildes and add a language to the opening line. Mermaid and Graphviz are enabled by default and work offline. In Rendering settings you can enable code highlighting or turn off diagrams to see their source.
 
 ```swift
 let editor = "MacDown+"
@@ -71,7 +71,7 @@ digraph G { Notes -> HTML
 
 ### Math
 
-Enable math in Rendering settings to display TeX and MathML offline. Try the inline expression \\(a^2+b^2=c^2\\). You can also enable single dollar signs as inline delimiters. Here is a display equation.
+TeX and MathML render offline by default. Try the inline expression \\(a^2+b^2=c^2\\). You can also enable single dollar signs as inline delimiters. Here is a display equation.
 
 \\[
   \sum_{k=1}^{n} k = \frac{n(n+1)}{2}

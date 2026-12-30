@@ -9,7 +9,7 @@ MacDown+ 是一款开源的 macOS Markdown 编辑器。左边写 Markdown，右�
 ## 用 MacDown+ 写作
 
 - **编辑和预览**　WKWebView 支持目录跳转、同步滚动与缩放。深色编辑器主题和预览 CSS 可单独选择。开启列表补全后，在 `- [x] 完成` 后按回车会新建一条未勾选的任务。
-- **代码、公式和图表**　在 Markdown 设置中开启围栏代码块，在渲染设置中按需开启高亮、数学公式、Mermaid 或 Graphviz。内置资源可以离线使用。可直接打开[图表示例](assets/demo.md)。
+- **代码、公式和图表**　任务复选框、数学公式、Mermaid 和 Graphviz 默认开启，可在渲染设置中分别关闭。内置资源可以离线使用。可直接打开[图表示例](assets/demo.md)。
 - **快速查看和导出**　在访达选中 Markdown 文件后按空格键。快速查看提供只读预览，适用于不超过 4 MiB 的 UTF-8 普通文件。打印和 PDF 导出沿用页面设置的边距。导出 HTML 可以选配样式和高亮。
 - **命令行**　在终端设置中安装 `macdown`，使用 `macdown "读书笔记.md"` 打开或创建文件，或通过 `printf '# 草稿\n' | macdown` 新建草稿。安装位置支持 `/opt/homebrew/bin` 和 `/usr/local/bin`。
 

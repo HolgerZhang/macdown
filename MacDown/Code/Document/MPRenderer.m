@@ -418,7 +418,13 @@ NS_INLINE hoedown_buffer *language_addition(
         [scripts addObject:[MPScript javaScriptWithURL:MPExtensionURL(@"viz", @"js")]];
     if (mermaid || viz)
         [scripts addObject:[MPScript javaScriptWithURL:MPExtensionURL(@"diagrams", @"js")]];
-    if ([delegate rendererHasMathJax:self])
+    // Hoedown 将公式转为 \( 或 \[。保留原始 TeX、MathML 和实体编码的入口，
+    // 让普通文档的预览与独立 HTML 省去整套 MathJax。
+    NSString *html = self.currentHtml;
+    if ([delegate rendererHasMathJax:self] &&
+        ([html containsString:@"\\"] || [html containsString:@"$$"] ||
+         [html localizedCaseInsensitiveContainsString:@"<math"] ||
+         [html containsString:@"&#"]))
         [scripts addObjectsFromArray:self.mathjaxScripts];
     return scripts;
 }

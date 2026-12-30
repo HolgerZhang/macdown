@@ -270,6 +270,13 @@ static NSString * const kMPDefaultHtmlStyleName = @"GitHub2";
 - (void)loadDefaultUserDefaults
 {
     NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
+    // 缺省时渲染内置示例，用户明确关闭的选项仍以保存的设置为准。
+    [defaults registerDefaults:@{
+        @"htmlTaskList": @YES,
+        @"htmlMermaid": @YES,
+        @"htmlGraphviz": @YES,
+        @"htmlMathJax": @YES,
+    }];
     if (![defaults objectForKey:@"editorMaximumWidth"])
         self.editorMaximumWidth = 1000.0;
     if (![defaults objectForKey:@"editorAutoIncrementNumberedLists"])
