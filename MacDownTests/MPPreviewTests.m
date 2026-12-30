@@ -1464,11 +1464,40 @@
     XCTAssertEqual(editor.selectedRange.location,5u);
     XCTAssertFalse(self.document.isDocumentEdited);
     [editor insertText:@" local" replacementRange:editor.selectedRange];
-    [self.document updateChangeCount:NSChangeDone];
+    // Exercise the gap before the undo group updates NSDocument's change count.
     XCTAssertTrue([@"# External" writeToURL:url atomically:YES encoding:NSUTF8StringEncoding error:nil]);
     [self.document reloadExternalFile];
     XCTAssertEqualObjects(editor.string,@"# New local");
+    [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:1.6]];
+    XCTAssertEqualObjects(editor.string,@"# New local");
     [self.document updateChangeCount:NSChangeCleared];
+}
+
+- (void)test31ReloadAfterSaveAndSaveCopy
+{
+    NSURL *url = [self.directory URLByAppendingPathComponent:@"save.md"];
+    NSURL *copy = [self.directory URLByAppendingPathComponent:@"copy.md"];
+    [self openMarkdown:@"# Original" atURL:url];
+    [NSUserDefaults.standardUserDefaults setBool:YES forKey:@"reloadExternal"];
+    self.document.markdown = @"# Saved\n";
+    XCTestExpectation *done = [self expectationWithDescription:@"Save"];
+    [self.document saveToURL:url ofType:self.document.fileType forSaveOperation:NSSaveOperation
+           completionHandler:^(NSError *error) {
+        XCTAssertNil(error);
+        [done fulfill];
+    }];
+    [self waitForExpectationsWithTimeout:5 handler:nil];
+    XCTAssertEqualObjects([self.document valueForKey:@"lastDiskText"],@"# Saved\n");
+    XCTAssertTrue([@"# Other" writeToURL:url atomically:YES encoding:NSUTF8StringEncoding error:nil]);
+    [self.document reloadExternalFile];
+    XCTAssertEqualObjects(self.document.markdown,@"# Other");
+    self.document.markdown = @"# Local\n";
+    XCTAssertTrue([self.document writeSafelyToURL:copy ofType:self.document.fileType
+                                  forSaveOperation:NSSaveToOperation error:nil]);
+    XCTAssertEqualObjects([self.document valueForKey:@"lastDiskText"],@"# Other");
+    XCTAssertTrue([@"# Newer" writeToURL:url atomically:YES encoding:NSUTF8StringEncoding error:nil]);
+    [self.document reloadExternalFile];
+    XCTAssertEqualObjects(self.document.markdown,@"# Local\n");
 }
 
 - (void)test31FoldedYAMLAndLongDocument
@@ -1486,6 +1515,19 @@
     for (NSString *s in @[@"# Last",@" heading"]) [editor insertText:s replacementRange:NSMakeRange(editor.string.length,0)];
     [self waitUntil:^BOOL{ return [self.document.html containsString:@"Last heading"]; }];
     XCTAssertFalse([self.document.html containsString:@"front-matter"]);
+}
+
+- (void)test31PrintStylesFollowSelectedStylesheets
+{
+    [self openMarkdown:@"# Report"];
+    MPRenderer *renderer = [self.document valueForKey:@"renderer"];
+    NSString *light = [renderer HTMLForExportWithStyles:YES highlighting:YES];
+    XCTAssertFalse([light containsString:@"body, body * { background-color: white !important"]);
+    NSString *printHeadings = @"body, h1, h2, h3, h4, h5, h6 { background-color: white; color: black; }";
+    XCTAssertFalse([light containsString:printHeadings]);
+    MPPreferences.sharedInstance.htmlStyleName = @"Clearness Dark";
+    XCTAssertTrue([[renderer HTMLForExportWithStyles:YES highlighting:NO] containsString:printHeadings]);
+    XCTAssertFalse([[renderer HTMLForExportWithStyles:NO highlighting:NO] containsString:printHeadings]);
 }
 
 - (void)test31PDFPagesAndLongCode

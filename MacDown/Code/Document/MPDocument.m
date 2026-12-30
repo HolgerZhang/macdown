@@ -208,6 +208,8 @@ typedef NS_ENUM(NSUInteger, MPWordCountType) {
 
 // Store file content in initializer until nib is loaded.
 @property (copy) NSString *loadedString;
+@property (copy) NSString *lastDiskText;
+@property (copy) NSString *writingText;
 
 - (void)scaleWebview;
 - (void)syncScrollers;
@@ -533,9 +535,26 @@ typedef NS_ENUM(NSUInteger, MPWordCountType) {
     return [super writeToURL:url ofType:typeName error:outError];
 }
 
+- (BOOL)writeSafelyToURL:(NSURL *)url ofType:(NSString *)typeName
+        forSaveOperation:(NSSaveOperationType)operation error:(NSError **)error
+{
+    // Only advance the baseline after AppKit commits the actual document.
+    // Saving a copy or an autosave recovery file leaves the original unchanged.
+    self.writingText = nil;
+    BOOL saved = [super writeSafelyToURL:url ofType:typeName forSaveOperation:operation error:error];
+    if (saved && (operation == NSSaveOperation || operation == NSSaveAsOperation ||
+                  operation == NSAutosaveInPlaceOperation || operation == NSAutosaveAsOperation))
+        self.lastDiskText = self.writingText;
+    self.writingText = nil;
+    return saved;
+}
+
 - (NSData *)dataOfType:(NSString *)typeName error:(NSError **)outError
 {
-    return [self.markdown dataUsingEncoding:NSUTF8StringEncoding];
+    // Capture the exact text being serialized, including any final newline.
+    NSString *text = self.markdown.copy;
+    self.writingText = text;
+    return [text dataUsingEncoding:NSUTF8StringEncoding];
 }
 
 - (BOOL)readFromURL:(NSURL *)url ofType:(NSString *)typeName error:(NSError **)outError
@@ -561,6 +580,7 @@ typedef NS_ENUM(NSUInteger, MPWordCountType) {
         return NO;
     }
 
+    self.lastDiskText = content;
     self.markdown = content;
     return YES;
 }
@@ -1126,8 +1146,10 @@ typedef NS_ENUM(NSUInteger, MPWordCountType) {
         ![NSUserDefaults.standardUserDefaults boolForKey:@"reloadExternal"]) return;
     NSDate *date = [NSFileManager.defaultManager attributesOfItemAtPath:url.path error:nil].fileModificationDate;
     if (!date || [date isEqual:self.fileModificationDate]) return;
-    // Leave edit conflicts to NSDocument. Never discard local changes or IME composition.
-    if (self.isDocumentEdited || self.hasUnautosavedChanges || self.editor.hasMarkedText) return;
+    // Undo grouping can delay AppKit’s change count past the first keystroke.
+    // Only reload if the editor still matches the last successful read or save.
+    if (self.isDocumentEdited || self.hasUnautosavedChanges || self.editor.hasMarkedText ||
+        ![self.lastDiskText isEqualToString:self.markdown]) return;
     NSRange selection = self.editor.selectedRange;
     NSClipView *clip = self.editor.enclosingScrollView.contentView;
     NSPoint origin = clip.bounds.origin;

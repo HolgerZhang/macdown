@@ -93,8 +93,13 @@ NS_INLINE NSString *MPGetHTML(
 {
     NSMutableArray *styleTags = [NSMutableArray array];
     NSMutableArray *scriptTags = [NSMutableArray array];
+    // Only adjust the bundled dark defaults on paper. Respect other print palettes.
+    BOOL darkBody = NO, darkCode = NO;
     for (MPStyleSheet *style in styles)
     {
+        NSString *name = style.url.lastPathComponent;
+        darkBody |= [name isEqualToString:@"Clearness Dark.css"];
+        darkCode |= [name isEqualToString:@"prism-one-dark.css"];
         NSString *s = [style htmlForOption:styleopt];
         if (s)
             [styleTags addObject:s];
@@ -122,6 +127,8 @@ NS_INLINE NSString *MPGetHTML(
 
     NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
     NSDictionary *context = @{
+        @"darkBody": @(darkBody),
+        @"darkCode": @(darkCode),
         @"wrapCode": @([defaults boolForKey:@"wrapCode"]),
         @"pageBreaks": @([defaults boolForKey:@"pdfPageBreaks"]),
         @"title": title ? title : @"",

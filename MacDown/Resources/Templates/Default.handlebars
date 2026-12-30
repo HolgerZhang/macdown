@@ -21,7 +21,14 @@ img { max-width: 100%; }
 pre, pre code { white-space: pre-wrap !important; overflow-wrap: anywhere !important; }
 {{/if}}
 @media print {
-  body, body * { background-color: white !important; color: black !important; text-shadow: none !important; }
+  {{#if darkBody}}
+  body, h1, h2, h3, h4, h5, h6 { background-color: white; color: black; }
+  {{/if}}
+  {{#if darkCode}}
+  pre[class*="language-"], code[class*="language-"], pre code .token {
+    background: transparent; color: black; text-shadow: none;
+  }
+  {{/if}}
   pre, pre code { white-space: pre-wrap !important; overflow-wrap: anywhere !important;
     overflow: visible !important; max-height: none !important; word-break: normal !important; }
   {{#if pageBreaks}}

@@ -27,7 +27,7 @@
 | [#1371](https://github.com/MacDownApp/macdown/pull/1371) lexblagus、[#1121](https://github.com/MacDownApp/macdown/pull/1121) Poren Chiang | 设置窗口使用 SwiftUI，复用原有偏好和 AppKit 终端面板。编辑器主题和 CSS 按名称排序，Prism 隐藏压缩副本。切换外观时更新各窗口，保留用户自定义配色。 |
 | [#942](https://github.com/MacDownApp/macdown/pull/942) Adam Wulf | 在可见区域绘制空白符号，复用现有文本布局。行号使用 NSRulerView，按源文件中的换行定位。 |
 | [#1321](https://github.com/MacDownApp/macdown/pull/1321) muyexi、[#1364](https://github.com/MacDownApp/macdown/pull/1364) Steve Stonebraker | 保留原有分栏记忆选项，支持默认布局。窗口缩放同时作用于编辑区和预览，保留现有格式快捷键。 |
-| [#1370](https://github.com/MacDownApp/macdown/pull/1370) lowrykun | 可选的外部刷新使用 NSDocument 通知，也在应用重新激活时检查修改时间。已编辑、未自动保存或正在输入法组字的文档跳过刷新。 |
+| [#1370](https://github.com/MacDownApp/macdown/pull/1370) lowrykun | 可选的外部刷新使用 NSDocument 通知，也在应用重新激活时检查修改时间。已编辑、未自动保存或正在输入法组字的文档跳过刷新。刷新前再对照上次成功读取或保存的正文，保护撤销分组尚未结束时输入的文字。另存副本不会更新原文档的比对内容。 |
 
 这些功能按维护分支现有的文档和预览接口实现。运行下方测试时关注 `MPPreviewTests` 中名称以 `test31` 开头的用例。另用两篇文档检查系统外观切换、标签页打开、侧栏定位和预览查找。大文档连续编辑会合并预览请求，检查停笔后、立即导出时和关闭窗口时的行为。
 
