@@ -53,6 +53,49 @@ def package_app(source, app, package, identity, sign_update, arm_only):
     return subprocess.check_output([sign_update, package], text=True).strip()
 
 
+def package_installer(app, info, image, identity, arm_only):
+    tools = Path('Tools/Installer')
+    kind = 'arm64' if arm_only else 'universal'
+    root = image.parent / kind
+    installer = root / 'MacDown+ Installer.app'
+    contents = installer / 'Contents'
+    resources = contents / 'Resources'
+    executable = contents / 'MacOS/MacDownInstaller'
+    for folder in (resources, executable.parent, contents / 'Helpers'):
+        folder.mkdir(parents=True, exist_ok=True)
+    identifier = info['CFBundleIdentifier'] + '.installer'
+    metadata = {key: info[key] for key in ('CFBundleVersion', 'CFBundleShortVersionString',
+                                          'LSMinimumSystemVersion', 'CFBundleIconFile')}
+    metadata.update(CFBundleIdentifier=identifier, CFBundleExecutable=executable.name,
+                    CFBundlePackageType='APPL', CFBundleName=installer.stem,
+                    CFBundleDevelopmentRegion='en', NSHighResolutionCapable=True)
+    with (contents / 'Info.plist').open('wb') as f:
+        plistlib.dump(metadata, f)
+    run('ditto', app, contents / 'Helpers' / app.name)
+    run('ditto', app / 'Contents/Resources/AppIcon.icns', resources / 'AppIcon.icns')
+    for locale in tools.glob('*.lproj'):
+        run('ditto', locale, resources / locale.name)
+    slices = []
+    archs = ['arm64'] if arm_only else ['arm64', 'x86_64']
+    for arch in archs:
+        binary = image.parent / f'installer-{arch}'
+        if not binary.exists():
+            run('xcrun', 'swiftc', '-O', '-target',
+                f"{arch}-apple-macos{info['LSMinimumSystemVersion']}",
+                tools / 'Install.swift', tools / 'main.swift', '-o', binary)
+        slices.append(binary)
+    run('lipo', '-create', *slices, '-output', executable)
+    check_architectures(installer, set(archs))
+    run('codesign', '--force', '--timestamp', '--options', 'runtime', '--sign',
+        identity, installer)
+    run('codesign', '--verify', '--strict', '--deep', installer)
+    run('hdiutil', 'create', '-volname', f'MacDown+ {kind}', '-srcfolder', root,
+        '-format', 'UDZO', '-fs', 'HFS+', '-nospotlight', image)
+    run('codesign', '--timestamp', '--identifier', f'{identifier}.{kind}.dmg',
+        '--sign', identity, image)
+    run('codesign', '--verify', '--strict', image)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--identity', default='Developer ID Application',
@@ -71,7 +114,9 @@ def main():
     output = build / version
     archive = build / f'MacDownPlus-{version}-universal.zip'
     arm_archive = build / f'MacDownPlus-{version}-arm64.zip'
-    for path in (output, archive, arm_archive):
+    image, arm_image = archive.with_suffix('.dmg'), arm_archive.with_suffix('.dmg')
+    packages = (archive, arm_archive, image, arm_image)
+    for path in (output, *packages):
         if path.exists():
             parser.error(f'同版本产物已存在，请先移走需要保留的文件：{path}')
 
@@ -89,10 +134,14 @@ def main():
         arm_signature = package_app(source, staging / 'arm64' / source.name,
                                     Path(tmp) / arm_archive.name, args.identity,
                                     signer, arm_only=True)
+        package_installer(staging / source.name, info, Path(tmp) / image.name,
+                          args.identity, arm_only=False)
+        package_installer(staging / 'arm64' / source.name, info, Path(tmp) / arm_image.name,
+                          args.identity, arm_only=True)
         staging.rename(output)
-        for package in (archive, arm_archive):
+        for package in packages:
             (Path(tmp) / package.name).rename(package)
-    print(output / source.name, archive, output / 'arm64' / source.name, arm_archive, sep='\n')
+    print(output / source.name, output / 'arm64' / source.name, *packages, sep='\n')
     # 两种架构共用更新源。通用包适用于全部客户端，arm64 包供单独下载。
     print(f'{arm_archive.name} {arm_signature}')
     print(f"""<item>
