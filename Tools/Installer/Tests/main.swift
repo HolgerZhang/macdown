@@ -19,7 +19,6 @@ private func exercise(_ source: URL) throws {
     try files.createDirectory(at: root, withIntermediateDirectories: false)
     defer { try? files.removeItem(at: root) }
     let folder = root.appendingPathComponent("Applications", isDirectory: true)
-    let backup = root.appendingPathComponent("Backups", isDirectory: true)
     let old = folder.appendingPathComponent("MacDown.app", isDirectory: true)
     let new = folder.appendingPathComponent("MacDown+.app", isDirectory: true)
     let link = root.appendingPathComponent("macdown")
@@ -27,7 +26,7 @@ private func exercise(_ source: URL) throws {
     let other = root.appendingPathComponent("other")
     let cli = old.appendingPathComponent(Installation.command)
     func plan(_ commands: [URL] = []) throws -> Installation {
-        try Installation(source: source, team: team, folder: folder, backups: backup, commands: commands)
+        try Installation(source: source, team: team, folder: folder, commands: commands)
     }
     func target(_ url: URL) throws -> String {
         try files.destinationOfSymbolicLink(atPath: url.path)
@@ -44,16 +43,22 @@ private func exercise(_ source: URL) throws {
     }
 
     try expectRejection("wrong signing team") {
-        _ = try Installation(source: source, team: "other", folder: folder, backups: backup, commands: [])
+        _ = try Installation(source: source, team: "other", folder: folder, commands: [])
     }
     let fresh = try plan()
     try check(!files.fileExists(atPath: folder.path), "no writes before approval")
-    try check(try fresh.install() == nil, "fresh install")
+    try check(try fresh.install(keepBoth: false) == new, "fresh install")
     try check(try signingTeam(new) == team, "installed signature")
     let existing = try plan()
-    try check(existing.previous == [new], "existing MacDown+")
-    let saved = try existing.install()
-    try check(try signingTeam(saved!.appendingPathComponent(new.lastPathComponent)) == team, "backup on reinstall")
+    try check(existing.previous == new, "existing MacDown+")
+    let duplicate = try existing.install(keepBoth: true)
+    try check(duplicate.lastPathComponent == "MacDown+ 2.app", "keep same-name app")
+    try check(try signingTeam(new) == team && signingTeam(duplicate) == team, "both copies signed")
+    let third = try existing.install(keepBoth: true)
+    try check(third.lastPathComponent == "MacDown+ 3.app", "avoid occupied name")
+    try files.removeItem(at: duplicate)
+    try files.removeItem(at: third)
+    try check(try existing.install(keepBoth: false) == new, "replace MacDown+ in place")
     try files.removeItem(at: new)
 
     try "keep".write(toFile: old.path, atomically: true, encoding: .utf8)
@@ -77,7 +82,7 @@ private func exercise(_ source: URL) throws {
     let changed = try plan([link])
     try files.removeItem(at: link)
     try files.createSymbolicLink(at: link, withDestinationURL: other)
-    try expectRejection("link changed after confirmation") { _ = try changed.install() }
+    try expectRejection("link changed after confirmation") { _ = try changed.install(keepBoth: false) }
     try check(try target(link) == other.path, "changed link preserved")
     try files.removeItem(at: link)
     try files.createSymbolicLink(atPath: link.path, withDestinationPath: "Applications/MacDown.app/" + Installation.command)
@@ -85,15 +90,23 @@ private func exercise(_ source: URL) throws {
     // 重复传入同一链接。第一次改完后，第二次检查会发现目标已变，触发真实回滚。
     let rollback = try plan([link, link])
     try check(rollback.links.count == 2, "relative link detected")
-    try expectRejection("failure during link migration") { _ = try rollback.install() }
+    try expectRejection("failure during link migration") { _ = try rollback.install(keepBoth: false) }
     try check(files.fileExists(atPath: old.path) && !files.fileExists(atPath: new.path), "original restored")
     try check(try target(link) == "Applications/MacDown.app/" + Installation.command, "relative link restored")
 
     let upgrade = try plan([link, unrelated])
     try check(upgrade.links == [link], "only owned link selected")
-    let original = try upgrade.install()
-    try check(files.fileExists(atPath: original!.appendingPathComponent("MacDown.app").path)
-              && !files.fileExists(atPath: old.path), "migration and backup")
+    let kept = try upgrade.install(keepBoth: true)
+    try check(kept == new && files.fileExists(atPath: old.path), "keep legacy and install MacDown+")
+    try check(try target(link) == "Applications/MacDown.app/" + Installation.command, "keep legacy link")
+    let both = try plan([link])
+    try check(both.previous == new && both.links.isEmpty, "target only MacDown+ on next upgrade")
+    _ = try both.install(keepBoth: false)
+    try check(files.fileExists(atPath: old.path), "legacy app retained on next upgrade")
+    try files.removeItem(at: new)
+    let installed = try upgrade.install(keepBoth: false)
+    try check(installed == new && !files.fileExists(atPath: old.path), "replace legacy app")
+    try check(try files.contentsOfDirectory(atPath: folder.path) == ["MacDown+.app"], "staging removed")
     try check(try target(link) == new.appendingPathComponent(Installation.command).path, "link migrated")
     try check(try target(unrelated) == other.path, "unrelated link preserved")
     try check(try signingTeam(new) == team, "migrated signature")

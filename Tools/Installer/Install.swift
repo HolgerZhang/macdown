@@ -35,18 +35,18 @@ struct Installation {
 
     let source: URL
     let destination: URL
-    let backups: URL
-    let previous: [URL]
+    let previous: URL?
+    let installedName: String?
     let links: [URL]
     let version: String
     private let team: String
 
     var isRunning: Bool {
-        let paths = Set(previous.map { $0.resolvingSymlinksInPath().path })
+        guard let path = previous?.resolvingSymlinksInPath().path else { return false }
         return NSRunningApplication.runningApplications(withBundleIdentifier: Self.identifier)
             .contains { app in
                 guard let url = app.bundleURL else { return false }
-                return paths.contains(url.resolvingSymlinksInPath().path)
+                return path == url.resolvingSymlinksInPath().path
             }
     }
 
@@ -88,10 +88,9 @@ struct Installation {
         return url.standardizedFileURL.path == command.standardizedFileURL.path
     }
 
-    init(source: URL, team: String, folder: URL, backups: URL, commands: [URL]) throws {
+    init(source: URL, team: String, folder: URL, commands: [URL]) throws {
         self.source = source
         self.team = team
-        self.backups = backups
         destination = folder.appendingPathComponent(Self.names[0], isDirectory: true)
         let info = try Self.info(source)
         guard try signingTeam(source) == team, let build = info["CFBundleVersion"] as? String,
@@ -99,74 +98,87 @@ struct Installation {
             throw InstallError("signature", source.path)
         }
         version = "\(display) (\(build))"
+        // 两版并存时，升级 MacDown+ 不动用户选择保留的 MacDown。
         previous = Self.names.map { folder.appendingPathComponent($0, isDirectory: true) }
-            .filter(Self.exists)
-        for old in previous {
+            .first(where: Self.exists)
+        if let old = previous {
             let oldInfo = try Self.info(old)
+            let name = old.deletingPathExtension().lastPathComponent
+            let oldVersion = oldInfo["MPDisplayVersion"] ?? oldInfo["CFBundleShortVersionString"]
+            installedName = [name, oldVersion as? String].compactMap { $0 }.joined(separator: " ")
             if let number = oldInfo["CFBundleVersion"] as? String,
                number.compare(build, options: .numeric) == .orderedDescending {
                 throw InstallError("newer", old.path)
             }
-        }
+        } else { installedName = nil }
         let legacy = folder.appendingPathComponent(Self.names[1], isDirectory: true)
-        links = previous.contains(legacy)
+        links = previous == legacy
             ? commands.filter { Self.points($0, to: legacy.appendingPathComponent(Self.command)) }
             : []
     }
 
-    // 同一卷内先复制并核验，随后才移动旧包。保留原包，回退时不覆盖新出现的文件。
-    func install() throws -> URL? {
+    // 保留两者时优先使用新名称。遇到同名应用，沿用访达的编号方式。
+    private func availableDestination() -> URL {
+        var candidate = destination
+        var number = 2
+        while Self.exists(candidate) {
+            candidate = destination.deletingLastPathComponent()
+                .appendingPathComponent("MacDown+ \(number).app", isDirectory: true)
+            number += 1
+        }
+        return candidate
+    }
+
+    // 在同一卷暂存并验证新应用。替换失败时逆序还原已完成的移动。
+    func install(keepBoth: Bool) throws -> URL {
         let folder = destination.deletingLastPathComponent()
         try files.createDirectory(at: folder, withIntermediateDirectories: true)
         let staging = folder.appendingPathComponent(".MacDown-" + UUID().uuidString, isDirectory: true)
-        try files.createDirectory(at: staging, withIntermediateDirectories: false)
-        defer { try? files.removeItem(at: staging) }
+        try files.createDirectory(at: staging, withIntermediateDirectories: false,
+                                  attributes: [.posixPermissions: 0o700])
+        var removeStaging = true
+        defer { if removeStaging { try? files.removeItem(at: staging) } }
         let staged = staging.appendingPathComponent(destination.lastPathComponent, isDirectory: true)
         try files.copyItem(at: source, to: staged)
-        let current = try Installation(source: staged, team: team, folder: folder,
-                                       backups: backups, commands: links)
-        guard current.previous == previous, current.links == links, current.version == version else {
+        let current = try Installation(source: staged, team: team, folder: folder, commands: links)
+        guard current.previous == previous, current.installedName == installedName,
+              current.version == version else {
             throw InstallError("changed", folder.path)
         }
+        if keepBoth || previous == nil {
+            let url = keepBoth ? availableDestination() : destination
+            try files.moveItem(at: staged, to: url)
+            return url
+        }
+        guard current.links == links, let old = previous else { throw InstallError("changed", folder.path) }
         if isRunning { throw InstallError("running") }
 
-        let timestamp = DateFormatter()
-        timestamp.locale = Locale(identifier: "en_US_POSIX")
-        timestamp.dateFormat = "yyyy-MM-dd HH.mm.ss.SSS"
-        let backup = backups.appendingPathComponent(timestamp.string(from: Date()), isDirectory: true)
-        if !previous.isEmpty {
-            try files.createDirectory(at: backups, withIntermediateDirectories: true)
-            try files.createDirectory(at: backup, withIntermediateDirectories: false)
-        }
         var moves: [(URL, URL)] = []
         func move(_ from: URL, _ to: URL) throws {
             try files.moveItem(at: from, to: to)
             moves.append((from, to))
         }
         do {
-            for old in previous {
-                try move(old, backup.appendingPathComponent(old.lastPathComponent, isDirectory: true))
-            }
+            try move(old, staging.appendingPathComponent("Previous.app", isDirectory: true))
             try move(staged, destination)
             let command = destination.appendingPathComponent(Self.command)
             for (i, link) in links.enumerated() {
-                let original = folder.appendingPathComponent(Self.names[1])
-                    .appendingPathComponent(Self.command)
-                guard Self.points(link, to: original) else { throw InstallError("changed", link.path) }
+                guard Self.points(link, to: old.appendingPathComponent(Self.command)) else {
+                    throw InstallError("changed", link.path)
+                }
                 let replacement = staging.appendingPathComponent("command-\(i)")
                 try files.createSymbolicLink(at: replacement, withDestinationURL: command)
-                try move(link, backup.appendingPathComponent("command-\(i)"))
+                try move(link, staging.appendingPathComponent("original-\(i)"))
                 try move(replacement, link)
             }
         } catch {
-            var restored = true
             for (from, to) in moves.reversed() {
                 do { try files.moveItem(at: to, to: from) }
-                catch { restored = false }
+                catch { removeStaging = false }
             }
-            if !restored { throw InstallError("restore", backup.path) }
+            if !removeStaging { throw InstallError("restore", staging.path) }
             throw error
         }
-        return previous.isEmpty ? nil : backup
+        return destination
     }
 }
