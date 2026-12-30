@@ -1,16 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
   <channel>
-    <title>MacDown — testing</title>
+    <title>MacDown+ (testing)</title>
     <link>https://github.com/HolgerZhang/macdown/releases</link>
     <description>HolgerZhang/macdown (testing)</description>
     <item>
-      <title>MacDown 26.12.29-0d43</title>
-      <link>https://github.com/HolgerZhang/macdown/releases/tag/v26.12.29</link>
+      <title>MacDown+ 26.12.30-0d76</title>
+      <link>https://github.com/HolgerZhang/macdown/releases/tag/v26.12.30</link>
       <sparkle:minimumSystemVersion>12.0</sparkle:minimumSystemVersion>
-      <enclosure url="https://github.com/HolgerZhang/macdown/releases/download/v26.12.29/MacDown-26.12.29-universal.zip"
-                 sparkle:version="1111.11" sparkle:shortVersionString="26.12.29-0d43"
-                 sparkle:edSignature="sPIPS6Wb0Eb7XJ7F6ZP08KV3DsMgIzv6gcADb5Mtj2R22GKUY5wcgoIsO1i05AlNi4Lilypjz2muaWJCh+NiCQ==" length="8186528" type="application/octet-stream" />
+      <enclosure url="https://github.com/HolgerZhang/macdown/releases/download/v26.12.30/MacDownPlus-26.12.30-universal.zip"
+                 sparkle:version="1155" sparkle:shortVersionString="26.12.30-0d76"
+                 sparkle:edSignature="zeToDSp6dMw009mm2rvarr8nKMkaXE0jgnuJ2EW0wuuxnA/DVg7q32OvImJGNPBwoc33mS9eyt7rIrOIkFQBAg==" length="11067628" type="application/octet-stream" />
     </item>
   </channel>
 </rss>
