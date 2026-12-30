@@ -1,15 +1,16 @@
+# MacDown+ 图表示例 / Diagram examples
 
-# Graph Visualization
+在 Markdown 设置中开启围栏代码块，再在渲染设置中开启 Mermaid 和 Graphviz。用 MacDown+ 打开本文可离线查看五张图。关闭图表选项可查看对应源码。
 
-Two graph visualization grammer are supported, mermaid and graphviz.
-To enable these features, options `Mermaid` and/or `Graphviz` in `MacDown` -> `Perferences...` -> `Rendering` should be checked.
+Enable fenced code blocks in Markdown settings, then enable Mermaid and Graphviz in Rendering settings. Open this file in MacDown+ to view five diagrams offline. Turn off a diagram option to see its source.
 
-# Mermaid
+## Mermaid
 
-[mermaid](https://github.com/knsv/mermaid) has 3 diagram syntax.
+下列示例展示流程图、时序图和甘特图。更多写法请查看 [Mermaid](https://github.com/mermaid-js/mermaid)。
 
-## Flow Chart
+These examples cover flowcharts, sequence diagrams and Gantt charts. See [Mermaid](https://github.com/mermaid-js/mermaid) for more syntax.
 
+### 流程图 / Flowchart
 
 ```mermaid
 graph TD;
@@ -19,7 +20,7 @@ B-->D;
 C-->D;
 ```
 
-## Sequence Diagram
+### 时序图 / Sequence diagram
 
 ```mermaid
 sequenceDiagram
@@ -35,7 +36,7 @@ John->>Bob: How about you?
 Bob-->>John: Jolly good!
 ```
 
-## Gantt
+### 甘特图 / Gantt chart
 
 ```mermaid
 gantt
@@ -46,28 +47,18 @@ A task           :a1, 2014-01-01, 30d
 Another task     :after a1  , 20d
 section Another
 Task in sec      :2014-01-12  , 12d
-anther task      : 24d
+Another task      : 24d
 ```
 
-# Graphviz
-> Graphviz is open source graph visualization software. Graph visualization is a way of representing structural information as diagrams of abstract graphs and networks. It has important applications in networking, bioinformatics,  software engineering, database and web design, machine learning, and in visual interfaces for other technical domains.
+## Graphviz
 
+代码块的语言名指定布局引擎。使用 `graphviz` 或 `gv` 时按 `dot` 处理。参见 [Graphviz](https://graphviz.org/)。
 
-Please refer to [Graphviz website](http://www.graphviz.org/Home.php) for details.
+Use the language on the code fence to choose a layout engine. Both `graphviz` and `gv` select `dot`. See [Graphviz](https://graphviz.org/).
 
-## Graphviz Engines
+`circo` · `dot` · `fdp` · `neato` · `osage` · `patchwork` · `sfdp` · `twopi`
 
-* circo
-* dot
-* fdp
-* neato
-* osage
-* twopi
-
-Here are some samples.
-
-## Hashmap
-
+### 散列表 / Hash table
 
 ```dot
 digraph G {
@@ -96,7 +87,7 @@ node4:p -> node7:n;
 }
 ```
 
-## Process diagram with clusters
+### 分组流程图 / Process diagram with clusters
 
 
 ```dot
@@ -129,5 +120,3 @@ end [shape=Msquare];
 }
 
 ```
-
-

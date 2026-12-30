@@ -1,111 +1,45 @@
-# Contributing to MacDown
+# Contributing to MacDown+
 
-## Coding Style
+[简体中文](CONTRIBUTING.zh-CN.md) · English · [Build and test](README.en.md) · [Review notes](docs/modernization.en.md)
 
-All style rules are enforced under all circumstances except for external dependencies.
+[Holger Zhang](https://github.com/HolgerZhang) maintains this fork of [MacDown](https://github.com/MacDownApp/macdown). You can contribute a small reproduction, a regression test, a fix, a translation or an improved example.
 
-### Objective-C
+## Preparing a change
 
-#### The 80-column Rule
+1. Check [existing pull requests](https://github.com/HolgerZhang/macdown/pulls) for related work. Branch from `modernize/arm64` with the full project history.
+2. Follow the [build instructions](README.en.md) and open `MacDown.xcworkspace`. Describe the expected result and reproduce the issue with a minimal document. Remove private paths and content.
+3. Keep code, XIB and project file changes easy to review. When adapting another contribution, link its source, preserve credit and explain which behavior you retained or changed. Update the localized contributor lists in `MacDown/Localization/*.lproj/Credits.rtf` for new contributors.
+4. Include the app version, build number, macOS version, processor, relevant preferences and test results. Mention cases you could not exercise. For an editor fix, check undo and the effect on the document. For preview changes, check manual refresh, export and read-only folders.
+5. Submit the pull request to `HolgerZhang/macdown` with base `modernize/arm64`. Rebase onto the current target before submission. The maintainer may request a rebase or combine commits during review. Attribution is retained.
 
-All code should obey the 80-column rule.
+## Documentation and translations
 
-Exception: If a URL in a comment is too long, it can go over the limit. This happens a lot for Apple’s official documentation. Remember, however, that many websites offer alternative, shorter URL forms that are permanent. For example:
+Keep project documentation in Chinese and English with matching examples. The two Help menu documents are in [English](MacDown/Resources/en.lproj) and [Simplified Chinese](MacDown/Resources/zh-Hans.lproj). Open both guides from the menu in each language and verify the links and rendered examples. The [diagram examples](assets/demo.md) and [style generator guide](Tools/GitHub-style-generator/README.md) contain both languages in the same file. Keep upstream licenses in their original form.
 
-* The title slug in StackOverflow (and other StackExchange sites) URLs can be ommitted. The following two are equivalent:
+## Objective-C style
 
-    `http://stackoverflow.com/questions/13155612/how-does-one-eliminate-objective-c-try-catch-blocks-like-this`
-    `http://stackoverflow.com/questions/13155612`
+These conventions apply to project sources. Leave third-party code in its original style.
 
-* The commit hash in GitHub commit page’s URL can be shortened. The followings are all equivalent:
+- Use four spaces per indentation level and aim for 80 columns. A long URL in a comment may extend beyond the limit. Prefer stable short links when available, such as Stack Overflow question URLs without the title slug.
+- Use Allman braces on separate lines. Omit braces for a single statement when all branches in the same conditional can do so. Keep braces consistent across branches.
+- Use implicit Boolean checks for object presence and nonempty strings, such as `if (str.length)`. Compare explicitly with zero when the value is a coordinate or index.
+- Put logical operators at the start of continued lines. Indent the continuation further when it could be confused with the body. Braces can clarify the distinction.
 
-    `https://github.com/uranusjr/macdown/commit/1612abb9dbd24113751958777a49cffc6767989c`
-    `https://github.com/uranusjr/macdown/commit/1612abb9dbd24`
-    `https://github.com/uranusjr/macdown/commit/1612abb`
+```objc
+while (isEditing
+       || isPrinting)
+{
+    [self refresh];
+    [self updateTitle];
+}
 
-#### Code Blocks
+if (hasSelection
+        || cursor.location == 0)
+    [self selectLine];
+```
 
-* Braces go in separate lines. ([Allman style](http://en.wikipedia.org/wiki/Indent_style#Allman_style).)
-* If only one statement is contained inside the block, omit braces unless...
-    * This is part of an if-(else if-)else structure. All brace styles in the same structure should match (i.e. either non or all of them omit braces).
+Remove trailing spaces and end files with a newline. Xcode’s automatic trimming option helps with this.
 
-#### Stetements Inside `if`, `while`, etc.
+## Commits
 
-* Prefer implicit boolean conversion when it makes sense.
-    * `if (str.length)` is better than `if (str.length != 0)` if you want to know whether a string is empty. 
-    * The same applies when checking for an object’s `nil`-ness.
-    * If what you want to compare against is *zero as a number*, not emptiness, such as for `NSRange` position, `NSPoint` coordinates, etc., *do* use the `== 0`/`!= 0` expression.
-
-* If statements need to span multiple lines, prefer putting logical operators at the *beginning* of the line.
-
-    Yes:
-    ```c
-    while (this_is_very_long
-           || this_is_also_very_long)
-    {
-        // ...
-    }
-    ```
-
-    No:
-    ```c
-    while (this_is_very_long ||
-           this_is_also_very_long)
-    {
-        // ...
-    }
-    ```
-
-* If code alignment is ambiguious, add extra indentation.
-
-    Yes:
-    ```c
-    if (this_is_very_long
-            || this_is_also_very_long)
-        foo++;
-    ```
-
-    No:
-    ```c
-    if (this_is_very_long
-        || this_is_also_very_long)
-        foo++;
-    ```
-
-    The above is not enforced (but recommended) if braces exist. Useful if you have a hard time fitting the statement into the 80-column constraint.
-
-    Okay:
-    ```c
-    if (this_is_very_long
-        || this_is_very_very_truly_long)
-    {
-        foo++;
-        bar--;
-    }
-    ```
-
-#### Invisible Characters
-
-Always use *four spaces* instead of tabs for indentation. Trailing whitespaces should be removed. You can turn on the **Automatically trim trailing whitespace** option in Xcode to let it do the job for you.
-
-Try to ensure that there’s a trailing newline in the end of a file. This is not strictly enforced since there are no easy ways to do that (except checking manually), but I’d appriciate the effort.
-
-## Version Control
-
-MacDown uses Git for source control, and is hosted on GitHub.
-
-### Commit Messages
-
-[General rules](http://tbaggery.com/2008/04/19/a-note-about-git-commit-messages.html) apply. If you absolutely need to, the first line of the message *can* go as long as 72 (instead of 50) characters, but it must not exceed it.
-
-Xcode’s commit window does not do a good job indicating whether your commit message is well-formed. I seldom use it personally, but if you do, you can check whether the commit message is good after you push to GitHub—If you see the first line of your commit message getting truncated, it is too long.
-
-### Pull Requests
-
-Please rebase your branch to `master` when you submit the pull request. There can be some nagging bugs when Git tries to merge files that are not code, particularly `.xib` and project files. When in doubt, always consider splitting changes into smaller commits so that you won’t need to re-apply your changes when things break.
-
-Under certain circumstances I may wish you to perform further rebasing and/or squashing *after* you submit your pull request, or even perform them myself instead of merging your commits as-is. Don’t worry—you will always get full credits for your contribution.
-
-## More to Come
-
-This style guide is a work in progress. Please feel free to ask if you have any questions about it. I’ll add more rules if there’s ambiguity.
+Use a concise first line, preferably 50 characters and at most 72. Explain the motivation in the body as needed. Small, focused commits make XIB and project conflicts easier to resolve. See [the commit message guidelines](https://tbaggery.com/2008/04/19/a-note-about-git-commit-messages.html).

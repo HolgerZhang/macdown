@@ -1,55 +1,33 @@
-# MacDown
+# MacDown+
 
-> **Apple Silicon 维护分支**　`modernize/arm64` 面向 macOS 12 及以上版本，支持 arm64 和 x86_64。从 [GitHub Releases](https://github.com/HolgerZhang/macdown/releases/latest) 下载通用安装包，或按[构建与测试说明](#构建与测试)自行构建。下方的原项目下载链接和 Homebrew 命令指向上游发行版。
+简体中文 · [English](README.en.md) · [使用指南](MacDown/Resources/zh-Hans.lproj/help.md) · [贡献指南](CONTRIBUTING.zh-CN.md) · [改动审查与验证](docs/modernization.zh-CN.md)
 
-[![](https://img.shields.io/github/release/MacDownApp/macdown.svg)](http://macdown.uranusjr.com/download/latest/)
-![Total downloads](https://img.shields.io/github/downloads/MacDownApp/macdown/latest/total.svg)
-[![Build Status](https://travis-ci.org/MacDownApp/macdown.svg?branch=master)](https://travis-ci.org/MacDownApp/macdown)
+MacDown+ 是一款开源的 macOS Markdown 编辑器。左边写 Markdown，右边看排版。你可以交换两栏、隐藏预览，或关闭自动刷新后按 ⌘R 查看结果。项目由 [Holger Zhang](https://github.com/HolgerZhang) 维护，源自 Tzu-ping Chung 和社区开发的 [MacDown](https://github.com/MacDownApp/macdown)。
 
+[查看发行版本](https://github.com/HolgerZhang/macdown/releases) · [查看开发分支](https://github.com/HolgerZhang/macdown/tree/modernize/arm64)
 
-MacDown is an open source Markdown editor for OS X, released under the MIT License. The author stole the idea from [Chen Luo](https://twitter.com/chenluois)’s [Mou](http://mouapp.com) so that people can make crappy clones.
+## 用 MacDown+ 写作
 
-Visit the [project site](http://macdown.uranusjr.com/) for more information, or download [MacDown.app.zip](http://macdown.uranusjr.com/download/latest/) directly from the [latest releases](https://github.com/MacDownApp/macdown/releases/latest) page.
+- **编辑和预览**　WKWebView 支持目录跳转、同步滚动与缩放。深色编辑器主题和预览 CSS 可单独选择。开启列表补全后，在 `- [x] 完成` 后按回车会新建一条未勾选的任务。
+- **代码、公式和图表**　在 Markdown 设置中开启围栏代码块，在渲染设置中按需开启高亮、数学公式、Mermaid 或 Graphviz。内置资源可以离线使用。可直接打开[图表示例](assets/demo.md)。
+- **快速查看和导出**　在访达选中 Markdown 文件后按空格键。快速查看提供只读预览，适用于不超过 4 MiB 的 UTF-8 普通文件。打印和 PDF 导出沿用页面设置的边距。导出 HTML 可以选配样式和高亮。
+- **命令行**　在终端设置中安装 `macdown`，使用 `macdown "读书笔记.md"` 打开或创建文件，或通过 `printf '# 草稿\n' | macdown` 新建草稿。安装位置支持 `/opt/homebrew/bin` 和 `/usr/local/bin`。
 
-## Install
+应用预览不会在文档旁写入临时 HTML，也没有向 WebKit 授予整个文件系统的读取范围。文档内脚本在预览中关闭。远程图片仍会向其服务器发起请求。**导出的 HTML 保留原始 HTML**，用浏览器打开陌生来源的导出文件前请检查内容。详细行为见[预览和文件访问](docs/modernization.zh-CN.md)。
 
-[Download](http://macdown.uranusjr.com/download/latest/), unzip, and drag the app to Applications folder. MacDown is also available through [Homebrew Cask](https://caskroom.github.io/):
+## 安装与升级
 
-    brew install --cask macdown
+MacDown+ 支持 macOS 12 及以上版本。M 系列 Mac 选 `arm64.dmg`，Intel Mac 选 `universal.dmg`。打开镜像，双击 **MacDown+ Installer**。
 
-## Screenshot
-
-![screenshot](assets/screenshot.png)
-
-## License
-
-MacDown is released under the terms of MIT License. You may find the content of the license [here](http://opensource.org/licenses/MIT), or inside the `LICENSE` directory.
-
-You may find full text of licenses about third-party components in the `LICENSE` directory, or the **About MacDown** panel in the application.
-
-The following editor themes and CSS files are extracted from [Mou](http://mouapp.com), courtesy of Chen Luo:
-
-* Mou Fresh Air
-* Mou Fresh Air+
-* Mou Night
-* Mou Night+
-* Mou Paper
-* Mou Paper+
-* Tomorrow
-* Tomorrow Blue
-* Tomorrow+
-* Writer
-* Writer+
-* Clearness
-* Clearness Dark
-* GitHub
-* GitHub2
+已安装 MacDown 时，选**替换**即可升级，原有设置、主题和 `macdown` 命令会保留。想继续使用旧版，选**保留两者**。两个版本共用设置。
 
 ## 构建与测试
 
-本分支使用完整的 Xcode、Git、CocoaPods、Node.js 和 npm。本次在 Apple Silicon、macOS 27.3、Xcode 27.1、CocoaPods 1.17.0、Node.js 24 和 npm 11 上构建。请在仓库根目录执行以下命令。
+需要完整的 Xcode、Git、CocoaPods、Node.js 和 npm。此次验证环境为 Apple Silicon、macOS 27.3、Xcode 27.1、CocoaPods 1.17.0、Node.js 24 和 npm 11。保留主仓库的完整历史，只有 Prism 子模块使用浅检出。
 
 ```sh
+git clone --branch modernize/arm64 https://github.com/HolgerZhang/macdown.git
+cd macdown
 git submodule update --init --depth 1
 pod install --deployment
 npm ci --prefix Tools/GitHub-style-generator
@@ -58,55 +36,31 @@ xcodebuild -workspace MacDown.xcworkspace -scheme MacDown \
   -derivedDataPath Build/DerivedData build
 ```
 
-应用位于 `Build/DerivedData/Build/Products/Release/MacDown.app`。生成的通用应用包含 Apple Silicon 和 Intel 两种架构。默认使用 Xcode 的本机签名，供本机开发调试。
+输出位于 `Build/DerivedData/Build/Products/Release/MacDown+.app`。日常开发请打开 `MacDown.xcworkspace`，选择 `MacDown` 方案。Xcode 调用 Make 生成解析器和 GitHub 样式。如果图形界面的 PATH 找不到 Node.js，请先在终端执行 `make -C Tools/GitHub-style-generator`。
 
-Prism 子模块提供预览代码高亮资源。CocoaPods 按锁文件安装依赖。Xcode 构建时会调用 Make 生成 Markdown 解析器和 GitHub 样式。使用 Xcode 图形界面前，可先在终端执行 `make -C Tools/GitHub-style-generator` 生成样式，避免图形界面的 PATH 找不到 Node.js。打开 `MacDown.xcworkspace`，选择 MacDown 方案。
-
-在 Apple Silicon 上运行测试并查看主程序的架构。
+在 Apple Silicon 上运行测试、检查架构和命令行版本。
 
 ```sh
 xcodebuild -workspace MacDown.xcworkspace -scheme MacDown \
   -configuration Debug -destination 'platform=macOS,arch=arm64' \
   -derivedDataPath Build/DerivedData test
-lipo -archs Build/DerivedData/Build/Products/Release/MacDown.app/Contents/MacOS/MacDown
+app='Build/DerivedData/Build/Products/Release/MacDown+.app'
+lipo -archs "$app/Contents/MacOS/MacDown+"
+"$app/Contents/SharedSupport/bin/macdown" --version
 ```
 
-要测试 Release 优化后的代码，将测试命令中的 `Debug` 改为 `Release`，并附加 `ENABLE_TESTABILITY=YES GCC_SYMBOLS_PRIVATE_EXTERN=NO`，供 XCTest 链接应用内部符号。分发构建请单独执行上方的 Release 构建命令。
+## 版本号和更新
 
-### 版本号与更新渠道
+“关于 MacDown+”与 `macdown --version` 使用同一组数字。以 `26.12.30-0d69 (1148)` 为例，`26.12.30` 是构建机的本地日期，`69` 是上游 `v0.8.0d71` 之后的提交数，`1148` 是 `git rev-list --count HEAD` 的结果。重复构建同一提交不会增加构建号。Sparkle 使用整数 `CFBundleVersion` 比较更新。变更历史或浅克隆可能改变结果。
 
-本分支由 [Holger Zhang](https://github.com/HolgerZhang) 维护。“关于 MacDown”和 `macdown --version` 显示完整版本。例如 `26.12.29-0d43 (1111.11)`，前半段是构建机的本地日期，`0d43` 中的 43 是上游 `v0.8.0d71` 之后的提交数。括号内为 Sparkle 比较的 `CFBundleVersion`，1111 是分支起点的提交总数，11 是此后的提交数。同一提交次日重新构建只改变日期。请保留完整 Git 历史，浅克隆的计数只覆盖本地可见的历史。
+默认读取本仓库维护分支的[稳定版清单](Updates/stable.xml)。在通用设置中勾选包含预发行版本后使用[测试版清单](Updates/testing.xml)。单独创建 GitHub Release 不会改动这两份清单。[构建、签名和更新步骤](docs/modernization.zh-CN.md)介绍如何准备发行包。
 
-“检查更新”默认读取本分支的[稳定版清单](Updates/stable.xml)。在偏好设置的通用页面勾选“包括预发行版本”后读取[预发行版清单](Updates/testing.xml)。两个渠道均可下载已签名并通过 Apple 公证的 [v26.12.29 正式版](https://github.com/HolgerZhang/macdown/releases/tag/v26.12.29)。创建 GitHub Release 后，还需在对应清单中写入可下载的版本。
+## 贡献与许可
 
-在已配置 Developer ID Application 证书和本分支 Sparkle 签名密钥的维护者电脑上执行 `python3 Tools/build_for_release.py`。脚本在 `Build/<版本号>/` 下生成签名应用，在 `Build/` 下生成通用 ZIP，并打印 Sparkle 的 `<item>`。脚本只在本机打包，不提交公证或发布。多张证书可用 `--identity` 指定完整证书名称。
+欢迎[参与 MacDown+ 项目](MacDown/Resources/zh-Hans.lproj/contribute.md)。本分支保留原作者与社区贡献者署名，应用的关于窗口列出贡献者。[社区改动说明](docs/modernization.zh-CN.md)列出采用的 PR 和本分支的调整。
 
-本次发布使用 `v26.12.29` 标签和 `MacDown-26.12.29-universal.zip` 文件名。发布时请按实际标签和文件名更新脚本输出的下载地址，将最终 ZIP 放到 [GitHub Releases](https://github.com/HolgerZhang/macdown/releases)。如公证后装订票据并重新打包，用 `Pods/Sparkle/bin/sign_update <最终 ZIP 路径>` 重新生成签名和长度。确认下载链接与签名对应同一个包，再将条目写入清单。预发行版只更新 `testing.xml`，稳定版同步到两个清单。可下载版本的构建号应高于已分发的测试包。
+项目使用 [MIT 许可证](LICENSE/macdown.txt)。第三方声明见 [LICENSE](LICENSE)、[图表资源](MacDown/Resources/Extensions)、[MathJax](MacDown/Resources/MathJax/LICENSE) 和 [Prism 主题](MacDown/Resources/PrismExtraThemes/LICENSE)。下列编辑器主题和样式由 Mou 的作者 Chen Luo 提供。
 
-### 本轮合入的上游改动
-
-- [#1391](https://github.com/MacDownApp/macdown/pull/1391) 采用 Lucas Gunn 的构建和忽略规则提交。将最低系统版本统一到 macOS 12，升级 Sparkle 到 1.27.3，以 Dart Sass 生成 GitHub 样式。
-- [#1385](https://github.com/MacDownApp/macdown/pull/1385) 采用 Keith Adler 的解析器生成阶段，移除重复执行 Make 的目标依赖。首次构建无需预先生成 `pmh_parser.c`。
-- [#1379](https://github.com/MacDownApp/macdown/pull/1379) 选用 Roberto Bissanti 的按钮派发、尺寸约束、编辑器弱引用和构建路径修复。当前保留原有 WebView 预览。
-- 参考 Pavel Polikashin 的 [#1387](https://github.com/MacDownApp/macdown/pull/1387)、Andrew Mavliev 的 [#1377](https://github.com/MacDownApp/macdown/pull/1377) 和 gnattu 的 [#1234](https://github.com/MacDownApp/macdown/pull/1234) 对工具栏越界和 ARM 调用问题的分析及修复。本分支按按钮标识设置间距，由 AppKit 派发按钮动作。
-
-### Translation
-
-Please help translation on [Transifex](https://www.transifex.com/macdown/macdown/).
-
-![Transifex translation percentage](https://www.transifex.com/projects/p/macdown/resource/macdownxliff/chart/image_png/)
-
-## Discussion
-
-[![Gitter](https://badges.gitter.im/Join%20Chat.svg)](https://gitter.im/MacDownApp/macdown)
-
-Join our [Gitter channel](https://gitter.im/MacDownApp/macdown) if you have any problems with MacDown. Any suggestions are welcomed, too!
-
-You can also [file an issue directly](https://github.com/MacDownApp/macdown/issues/new) on GitHub if you prefer so. But please, **search first to make sure no-one has reported the same issue already** before opening one yourself. MacDown does not update in your computer immediately when we make changes, so something you experienced might be known, or even fixed in the development version.
-
-MacDown depends a lot on other open source projects, such as [Hoedown](https://github.com/hoedown/hoedown) for Markdown-to-HTML rendering, [Prism](http://prismjs.com) for syntax highlighting (in code blocks), and [PEG Markdown Highlight](https://github.com/ali-rantakari/peg-markdown-highlight) for editor highlighting. If you find problems when using those particular features, you can also consider reporting them directly to upstream projects as well as to MacDown’s issue tracker. I will do what I can if you report it here, but sometimes it can be more beneficial to interact with them directly.
-
-## Tipping
-
-If you find MacDown suitable for your needs, please consider [giving me a tip through PayPal](http://macdown.uranusjr.com/faq/#donation). Or, if you prefer to buy me a drink *personally* instead, just [send me a tweet](https://twitter.com/uranusjr) when you visit [Taipei, Taiwan](http://en.wikipedia.org/wiki/Taipei), where I live. I look forward to meeting you!
-
+* Mou Fresh Air, Mou Fresh Air+, Mou Night, Mou Night+, Mou Paper, Mou Paper+
+* Tomorrow, Tomorrow Blue, Tomorrow+, Writer, Writer+
+* Clearness, Clearness Dark, GitHub, GitHub2

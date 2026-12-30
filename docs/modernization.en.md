@@ -1,0 +1,100 @@
+# MacDown+ review and verification
+
+[简体中文](modernization.zh-CN.md) · English · [Build instructions](../README.en.md) · [Contributing](../CONTRIBUTING.md)
+
+## Community changes
+
+The table maps each feature to the upstream implementation, local decisions and regression checks. Each number links to the original pull request.
+
+| Feature | Source and author | Implementation and checks |
+| --- | --- | --- |
+| Live preview | [#1379](https://github.com/MacDownApp/macdown/pull/1379) Roberto Bissanti | Use WKWebView and public APIs. Load HTML from memory with a base URL. Accept only the latest parse and navigation. Check rapid edits, moves, cancellations and closing a window. |
+| Updates | [#1379](https://github.com/MacDownApp/macdown/pull/1379) Roberto Bissanti | Use Sparkle 2.9.6 with the stable and testing feeds for this fork. Check the menu target, channel switching, integer version comparisons and signatures of embedded programs. |
+| Recent files | [#1360](https://github.com/MacDownApp/macdown/pull/1360) Igor Schlumberger | Register successful reads and skip temporary examples. Exclusive file creation in the CLI preserves existing files. |
+| Printing and PDF | [#1363](https://github.com/MacDownApp/macdown/pull/1363) Ian Shen | Use Page Setup margins and preserve custom CSS. Print asynchronously after layout of the latest preview. Check pagination, first and last content and margins with PDFKit. |
+| Diagrams and highlighting | [#1391](https://github.com/MacDownApp/macdown/pull/1391) Lucas Gunn | Bundle Mermaid 10.9.8, Viz.js 3.32.0, Prism 1.30.0 and additional themes. Choose engines by code block. Keep source on failure. Check adjacent paragraphs, aliases and standalone HTML. |
+| Split view | [#1175](https://github.com/MacDownApp/macdown/pull/1175) Poren Chiang | Save the physical divider position. Keep the editor width when swapping sides. Test repeated opening with the editor on the right and hiding and restoring panes. |
+| Tasks | [#1380](https://github.com/MacDownApp/macdown/pull/1380) murilo-mavo and [#1391](https://github.com/MacDownApp/macdown/pull/1391) Lucas Gunn | Accept lowercase and uppercase checks and continue with an unchecked task. Check empty tasks, numbering, indentation, splitting a line and undo. |
+| Finder Quick Look | [#1394](https://github.com/MacDownApp/macdown/pull/1394) 陈有卿 | Share body, heading and task processing. Handle links and images separately for Quick Look. Check sandbox permissions, invalid encoding and size boundaries. |
+| Dark appearance | [#1121](https://github.com/MacDownApp/macdown/pull/1121) Poren Chiang | Dark editor themes adjust window controls. The preview follows its stylesheet. Check switching back to light and transparent styles. |
+
+The build also uses Keith Adler’s parser generation order from [#1385](https://github.com/MacDownApp/macdown/pull/1385). Toolbar indexing and action dispatch draw on [#1387](https://github.com/MacDownApp/macdown/pull/1387) by Pavel Polikashin, [#1377](https://github.com/MacDownApp/macdown/pull/1377) by Andrew Mavliev and [#1234](https://github.com/MacDownApp/macdown/pull/1234) by gnattu. AppKit dispatches actions with the actual sender.
+
+## Preview and file access
+
+- [MPDocument.m](../MacDown/Code/Document/MPDocument.m) resolves relative references using the document’s directory or the default folder for unsaved files. The upstream approach writes HTML alongside the document and grants read access from the filesystem root. This branch uses `loadHTMLString:baseURL:` and works in read-only directories. Manually entered image paths outside the folder remain subject to macOS access controls.
+- Preview uses a nonpersistent website data store, disables page scripts and runs bundled highlighting, MathJax 3.2.2 and diagram code in an isolated `WKContentWorld`. Preview links do not launch apps, scripts or executable files. With automatic creation enabled, the target parent must be in the saved document’s directory tree after resolving symbolic links.
+- Remote images can still make network requests. HTML export preserves the author’s raw markup. A browser may execute scripts in the exported file. Inspect both the original and exported content when handling unfamiliar documents.
+- [Quick Look](../MacDownQuickLook/MPQuickLookRenderer.m) reads regular UTF-8 files up to 4 MiB, escapes raw HTML and displays image descriptions. The extension requests no network entitlement. A parser nesting limit of 32 applies only to Finder preview.
+- [MPRenderer.m](../MacDown/Code/Document/MPRenderer.m) derives HTML and scroll reference positions from the same background snapshot. Comments inside fences and inline images are excluded. If reference counts differ, the panes synchronize proportionally. Resizing triggers measurement again to avoid stale text positions.
+- The CLI prefers its containing app. The app handles requests on launch, reopen and activation. Terminal settings inspect the installation directories directly and recheck symlink ownership before removal. The Help menu opens separate temporary copies to preserve existing files with the same names.
+
+## Reproducing the checks
+
+Install dependencies using the [build instructions](../README.en.md). These commands target Apple Silicon. Use separate build directories for optimized tests and distribution. Run a regular Release build before distribution to avoid including XCTest permissions.
+
+```sh
+xcodebuild -workspace MacDown.xcworkspace -scheme MacDown \
+  -configuration Debug -destination 'platform=macOS,arch=arm64' \
+  -derivedDataPath Build/DerivedData test -testLanguage en -testRegion US
+
+xcodebuild -workspace MacDown.xcworkspace -scheme MacDown \
+  -configuration Release -destination 'platform=macOS,arch=arm64' \
+  -derivedDataPath Build/ReleaseTests test -testLanguage zh-Hans -testRegion CN \
+  ENABLE_TESTABILITY=YES GCC_SYMBOLS_PRIVATE_EXTERN=NO
+```
+
+| Action | Expected result |
+| --- | --- |
+| Open both Help menu items in Simplified Chinese and English | Titles and content follow the selected language. Links lead to HolgerZhang/macdown. With the corresponding options enabled, the guide shows two diagrams, two equations and three checkboxes. |
+| Open the [diagram examples](../assets/demo.md) with both engines enabled | All five diagrams display content. Introduce a syntax error in one block and confirm the others and their neighboring paragraphs remain visible. |
+| Open a document with relative images in a read-only folder. Scroll a long document with headings and code comments | Local images load and no new HTML appears in the folder. Scrolling down moves the preview forward consistently. |
+| Edit the last line in manual preview mode and export a PDF directly | The PDF includes the edited line. Page Setup margins are applied once. |
+| Select a Markdown file in Finder and press Space | An outline, tables and read-only tasks are visible. The system QLPreviewView can also display the extension output. |
+| Open filenames containing Chinese text, spaces and `? # %` using `macdown`, then pipe text into it | Filenames stay intact. Empty input creates no draft. Nonempty input opens an editable document. |
+| Compare About, the CLI and extension metadata | The product is MacDown+, all three build numbers agree, and contributor names are clickable. |
+
+## Installer
+
+The [installer](../Tools/Installer/main.swift) searches `/Applications` and `~/Applications` for an existing app. A first installation uses a writable Applications folder. The release retains `com.uranusjr.macdown`, `x-macdown` and `~/Library/Application Support/MacDown` so existing settings, themes, styles and plug-ins remain available.
+
+- **Replace** waits for the target to quit and checks the new app’s signature, signing team and version. It migrates only links in `/opt/homebrew/bin/macdown` and `/usr/local/bin/macdown` that point to the old app’s command. On failure it reverses completed moves. If both apps are present, upgrading MacDown+ leaves MacDown in place.
+- **Keep Both** leaves the original app and command links in place. A same-name copy gets the next available name, such as `MacDown+ 2.app`.
+- **Cancel** leaves the installation unchanged. The installer uses the current user’s permissions and stops when it encounters an unrelated file, app or symlink with the same name.
+
+Run the following tests using the signed app from the packaging step. They work inside a temporary directory and use a fixture for the old app. Also try all three options in both languages in a test account or VM. Check the running-app prompt and the command link from an actual previous installation.
+
+```sh
+source Tools/utils.sh
+version=$(get_short_version)
+xcrun swiftc Tools/Installer/Install.swift Tools/Installer/Tests/main.swift \
+  -o Build/installer-test
+Build/installer-test "Build/$version/MacDown+.app"
+Build/installer-test "Build/$version/arm64/MacDown+.app"
+```
+
+## Packaging and updates
+
+On a maintainer’s Mac configured with a Developer ID Application certificate and the project’s Sparkle signing key, run `python3 Tools/build_for_release.py`. Use `--identity` with the full certificate name if multiple identities are available. The script builds a universal app and creates the Apple Silicon variant by retaining arm64 from that build. It signs each app from the innermost components outward, creates ZIP archives and signs each archive separately with Sparkle. For each architecture the script builds an installer, embeds the corresponding signed app and signs both the installer and the read-only disk image.
+
+| Archive | Architectures | Local app |
+| --- | --- | --- |
+| `Build/MacDownPlus-<version>-arm64.dmg` and `.zip` | Apple Silicon, arm64 | `Build/<version>/arm64/MacDown+.app` |
+| `Build/MacDownPlus-<version>-universal.dmg` and `.zip` | Apple Silicon and Intel, arm64 and x86_64 | `Build/<version>/MacDown+.app` |
+
+Inspect the artifacts on the same commit and build date. The distribution extension should carry only App Sandbox and user-selected read-only file access. Unpack each ZIP in a separate directory and repeat the signature, architecture, launch and file opening checks.
+
+```sh
+source Tools/utils.sh
+version=$(get_short_version)
+git rev-list --count HEAD
+for app in "Build/$version/MacDown+.app" "Build/$version/arm64/MacDown+.app"
+do
+    codesign --verify --deep --strict --verbose=2 "$app"
+    lipo -archs "$app/Contents/MacOS/MacDown+"
+    "$app/Contents/SharedSupport/bin/macdown" --version
+    codesign -d --entitlements - "$app/Contents/PlugIns/MacDownQuickLook.appex"
+done
+```
+
+The script packages locally. Before releasing, test both final apps, submit each to Apple for notarization and staple and validate the tickets. After repackaging, rerun `Pods/Sparkle/bin/sign_update <final ZIP>` for each archive and use the final signature and length. Notarize, staple and validate each DMG containing the final app. Mount and test the installers in a clean environment. Once all four assets are uploaded, check the actual tag and filenames in the download URL. Both architectures share a feed, so use the universal ZIP for updates and offer the arm64 ZIP as a separate download. Update [testing.xml](../Updates/testing.xml) for a pre-release and both [stable.xml](../Updates/stable.xml) and the testing feed for a stable release.

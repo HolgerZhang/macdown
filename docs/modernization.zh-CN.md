@@ -1,0 +1,100 @@
+# MacDown+ 改动审查与验证
+
+简体中文 · [English](modernization.en.md) · [构建说明](../README.md) · [贡献指南](../CONTRIBUTING.zh-CN.md)
+
+## 社区改动
+
+下表按功能列出参考的上游实现、维护分支的取舍和回归场景。编号链接到原始 PR。
+
+| 功能 | 来源与作者 | 实现和验证重点 |
+| --- | --- | --- |
+| 实时预览 | [#1379](https://github.com/MacDownApp/macdown/pull/1379) Roberto Bissanti | 使用 WKWebView 和公开 API。通过内存加载 HTML，保留相对地址。只接受最新解析和导航的结果，检查连续编辑、切换目录、取消加载和关闭窗口。 |
+| 更新 | [#1379](https://github.com/MacDownApp/macdown/pull/1379) Roberto Bissanti | 使用 Sparkle 2.9.6 和本仓库的稳定版、测试版清单。检查菜单指向、切换渠道、整数构建号比较和嵌套程序签名。 |
+| 最近打开 | [#1360](https://github.com/MacDownApp/macdown/pull/1360) Igor Schlumberger | 成功读取文件后登记，略过临时示例。命令行新建文件使用独占写入，遇到已存在路径保留内容。 |
+| 打印与 PDF | [#1363](https://github.com/MacDownApp/macdown/pull/1363) Ian Shen | 让页面设置负责页边距，保留用户自定义 CSS。等待最新预览排版完成，再异步打印。用 PDFKit 检查分页、首尾内容和边距。 |
+| 图表与高亮 | [#1391](https://github.com/MacDownApp/macdown/pull/1391) Lucas Gunn | 本地 Mermaid 10.9.8、Viz.js 3.32.0、Prism 1.30.0 与附加主题。按代码块选择引擎。失败时保留源码，检查相邻段落、别名和独立 HTML。 |
+| 分栏 | [#1175](https://github.com/MacDownApp/macdown/pull/1175) Poren Chiang | 保存物理位置，换边时保留编辑区宽度。检查右侧编辑器多次重开、隐藏和恢复。 |
+| 任务列表 | [#1380](https://github.com/MacDownApp/macdown/pull/1380) murilo-mavo，[#1391](https://github.com/MacDownApp/macdown/pull/1391) Lucas Gunn | 识别大小写勾选符号，回车续写未完成任务。检查空项退出、编号、缩进、行中拆分和撤销。 |
+| 访达快速查看 | [#1394](https://github.com/MacDownApp/macdown/pull/1394) 陈有卿 | 复用正文、标题与任务列表处理。快速查看单独处理图片和链接，检查只读沙盒、非法编码及大小边界。 |
+| 深色外观 | [#1121](https://github.com/MacDownApp/macdown/pull/1121) Poren Chiang | 深色编辑器主题切换窗口控件外观，预览背景跟随 CSS。检查切回浅色和透明样式。 |
+
+构建工作还采用了 Keith Adler 的 [#1385](https://github.com/MacDownApp/macdown/pull/1385) 解析器生成顺序，并参考 Pavel Polikashin 的 [#1387](https://github.com/MacDownApp/macdown/pull/1387)、Andrew Mavliev 的 [#1377](https://github.com/MacDownApp/macdown/pull/1377) 与 gnattu 的 [#1234](https://github.com/MacDownApp/macdown/pull/1234) 处理工具栏索引和按钮派发。AppKit 按动作和实际发送者派发事件。
+
+## 预览和文件访问
+
+- [MPDocument.m](../MacDown/Code/Document/MPDocument.m) 以文档所在目录或未保存文件的默认目录解析相对地址。上游方案会在文档旁写入 HTML，并把根目录作为读取范围。本分支使用 `loadHTMLString:baseURL:`，可在只读目录工作。跨目录的手写图片地址仍受 macOS 访问权限限制。
+- 应用预览使用非持久网站数据存储，关闭网页脚本，将内置高亮、MathJax 3.2.2 和图表脚本放在独立的 `WKContentWorld` 中。预览不自动打开应用程序、脚本或可执行文件。开启自动建文件时，目标父目录须在已保存文档所在目录内，检查时解析符号链接。
+- 预览仍支持网络图片。导出的 HTML 会保留作者写入的 HTML，浏览器打开时也可能执行其中的脚本。处理来自他人的文档时，应分别检查原始内容和导出文件。
+- [快速查看](../MacDownQuickLook/MPQuickLookRenderer.m) 只读入 4 MiB 以内的 UTF-8 普通文件，将原始 HTML 转义，图片显示替代文字。扩展不请求网络权限。解析嵌套上限为 32。此限制仅适用于访达预览。
+- [MPRenderer.m](../MacDown/Code/Document/MPRenderer.m) 在后台按同一文本快照生成 HTML 和滚动定位点。代码围栏内的注释和行内图片不参与定位。两侧数量不一致时按滚动范围的比例同步。页面尺寸变化后重新测量，避免使用过期的文本位置。
+- 命令行从所属应用启动，在启动完成、再次打开或激活时处理请求。终端面板直接检查安装目录，卸载前重新确认链接仍指向当前应用。帮助菜单打开独立临时副本，保留临时目录中已有的同名文件。
+
+## 如何复测
+
+先按[构建说明](../README.md)安装依赖。以下命令针对 Apple Silicon。Release 测试单独使用一个构建目录。分发时重新执行普通 Release 构建，避免包含 XCTest 的测试权限。
+
+```sh
+xcodebuild -workspace MacDown.xcworkspace -scheme MacDown \
+  -configuration Debug -destination 'platform=macOS,arch=arm64' \
+  -derivedDataPath Build/DerivedData test -testLanguage en -testRegion US
+
+xcodebuild -workspace MacDown.xcworkspace -scheme MacDown \
+  -configuration Release -destination 'platform=macOS,arch=arm64' \
+  -derivedDataPath Build/ReleaseTests test -testLanguage zh-Hans -testRegion CN \
+  ENABLE_TESTABILITY=YES GCC_SYMBOLS_PRIVATE_EXTERN=NO
+```
+
+| 操作 | 预期结果 |
+| --- | --- |
+| 在简体中文和英文环境依次打开帮助菜单的两项 | 标题和正文匹配当前语言。链接指向 HolgerZhang/macdown。启用相应功能后，指南显示两张图、两条公式和三个复选框。 |
+| 打开[图表示例](../assets/demo.md)并开启两种图表引擎 | 五张图均有内容。改错其中一段语法，其他图和段落仍可见。 |
+| 在只读目录打开带相对图片的文件，滚动包含代码注释和标题的长文档 | 同目录图片可见，目录中没有新增 HTML。连续向下滚动时预览位置不倒退。 |
+| 手动预览模式下修改末行，直接导出 PDF | 文件包含修改后的末行。调整边距后，正文只应用一次页面边距。 |
+| 在访达选中 Markdown 文件并按空格键 | 可见目录、表格和只读任务。用系统的 QLPreviewView 也可检查扩展输出。 |
+| 用 `macdown` 打开中文文件名、空格和 `? # %`，再输入管道文本 | 文件名保持完整。空输入不新建草稿，非空输入打开一篇可编辑文档。 |
+| 在“关于”窗口、命令行与扩展信息中核对版本 | 应用名称为 MacDown+，三个构建号相同。贡献者姓名可点击。 |
+
+## 安装程序
+
+[安装程序](../Tools/Installer/main.swift)优先查找 `/Applications` 和 `~/Applications` 中的现有应用。首次安装使用可写的“应用程序”目录。发行版沿用 `com.uranusjr.macdown`、`x-macdown` 和 `~/Library/Application Support/MacDown`，既有设置、主题、样式和插件可继续使用。
+
+- **替换**　等待目标应用退出，再核验新应用的签名、签名团队和版本。仅迁移指向原应用内命令的 `/opt/homebrew/bin/macdown` 或 `/usr/local/bin/macdown` 链接。操作失败时按相反顺序还原。两版并存时升级 MacDown+ 会保留 MacDown。
+- **保留两者**　同时保留原应用和命令行链接。遇到同名应用时新副本按顺序命名，如 `MacDown+ 2.app`。
+- **取消**　保持原状。安装程序使用当前用户权限。遇到不相关的同名文件、应用或符号链接会停止。
+
+使用打包步骤生成的签名应用运行下列测试。测试只在临时目录中操作，旧版包由测试构造。请另用测试账户或虚拟机，在中英文界面分别试用三个选项，并检查运行中提示和真实旧版的命令行链接。
+
+```sh
+source Tools/utils.sh
+version=$(get_short_version)
+xcrun swiftc Tools/Installer/Install.swift Tools/Installer/Tests/main.swift \
+  -o Build/installer-test
+Build/installer-test "Build/$version/MacDown+.app"
+Build/installer-test "Build/$version/arm64/MacDown+.app"
+```
+
+## 打包与更新
+
+在配置好 Developer ID Application 和项目 Sparkle 签名密钥的维护者电脑上执行 `python3 Tools/build_for_release.py`。如果有多个证书，用 `--identity` 指定完整名称。脚本先构建通用应用，然后从同一产物为 Apple Silicon 保留 arm64 架构。两份应用分别从嵌套组件向外签名，创建 ZIP 并用 Sparkle 独立签名。脚本为每种架构编译安装程序，将对应的已签名应用嵌入其中，分别签名安装程序和只读 DMG。
+
+| 包 | 可执行架构 | 本地应用路径 |
+| --- | --- | --- |
+| `Build/MacDownPlus-<version>-arm64.dmg` 和 `.zip` | Apple Silicon，arm64 | `Build/<version>/arm64/MacDown+.app` |
+| `Build/MacDownPlus-<version>-universal.dmg` 和 `.zip` | Apple Silicon 与 Intel，arm64 和 x86_64 | `Build/<version>/MacDown+.app` |
+
+在同一提交和构建日期下检查产物。分发扩展应仅有 App Sandbox 和用户选中文件只读权限。还要将两个 ZIP 解压到不同目录，重复检查签名、架构、启动和打开文件。
+
+```sh
+source Tools/utils.sh
+version=$(get_short_version)
+git rev-list --count HEAD
+for app in "Build/$version/MacDown+.app" "Build/$version/arm64/MacDown+.app"
+do
+    codesign --verify --deep --strict --verbose=2 "$app"
+    lipo -archs "$app/Contents/MacOS/MacDown+"
+    "$app/Contents/SharedSupport/bin/macdown" --version
+    codesign -d --entitlements - "$app/Contents/PlugIns/MacDownQuickLook.appex"
+done
+```
+
+脚本只在本机打包。发布前对两份最终应用完成实测，分别提交 Apple 公证、装订票据并验证。重新打包后重新执行 `Pods/Sparkle/bin/sign_update <最终 ZIP>`，使用最终签名和文件长度。对包含最终应用的两个 DMG 分别进行公证、装订和验证。在干净环境中挂载镜像并测试安装。发布四个附件后，以实际标签和文件名校对下载地址。两个架构共用更新源，清单使用通用包，Apple Silicon 包可单独下载。预发行版本更新 [testing.xml](../Updates/testing.xml)，稳定版本同步更新 [stable.xml](../Updates/stable.xml) 和测试版清单。
