@@ -491,13 +491,12 @@ static NSString * const kMPBlockquoteLinePattern = @"^(?:> ?)+";
         map = MPGetDataMap(@"data");
     });
     NSData *mapped = map[content];
-    if (!mapped)
+    if (![mapped isKindOfClass:NSData.class])
         return NO;
-    NSArray *components = @[NSTemporaryDirectory(),
-                             [NSString stringWithFormat:@"%lu", content.hash]];
-    NSString *path = [NSString pathWithComponents:components];
-    [mapped writeToFile:path atomically:NO];
-    NSString *text = [NSString stringWithFormat:@"![%@](%@)", content, path];
+    NSURL *url = [MPExampleDirectory() URLByAppendingPathComponent:NSUUID.UUID.UUIDString];
+    if (!url || ![mapped writeToURL:url options:NSDataWritingWithoutOverwriting error:NULL])
+        return NO;
+    NSString *text = [NSString stringWithFormat:@"![%@](%@)", content, url.absoluteString];
     [self insertText:text replacementRange:NSMakeRange(0, contentLength)];
     self.selectedRange = NSMakeRange(2, contentLength);
     return YES;

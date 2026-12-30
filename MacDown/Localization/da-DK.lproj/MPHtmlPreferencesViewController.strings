@@ -4,8 +4,8 @@
 /* Class = "NSSegmentedCell"; 0rH-I9-Dxr.ibShadowedLabels[1] = "Reload"; ObjectID = "0rH-I9-Dxr"; */
 "0rH-I9-Dxr.ibShadowedLabels[1]" = "Genindlæs";
 
-/* Class = "NSTextFieldCell"; title = "Math support requires Internet connection."; ObjectID = "5Ch-dG-juL"; */
-"5Ch-dG-juL.title" = "Matematik support kræver internetforbindelse";
+/* Class = "NSTextFieldCell"; title = "Math rendering works offline."; ObjectID = "5Ch-dG-juL"; */
+"5Ch-dG-juL.title" = "Formler vises også offline.";
 
 /* Class = "NSButtonCell"; title = "TeX-like math syntax"; ObjectID = "6vg-3f-KWk"; */
 "6vg-3f-KWk.title" = "TeX-lignende matematik syntaks";

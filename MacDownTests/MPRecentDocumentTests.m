@@ -1,5 +1,7 @@
 #import <XCTest/XCTest.h>
 #import "NSDocumentController+Document.h"
+#import "MPUtilities.h"
+#import "MPDocument.h"
 
 @interface MPRecentDocumentTests : XCTestCase
 @end
@@ -74,6 +76,58 @@
     @finally
     {
         [NSFileManager.defaultManager removeItemAtURL:url error:NULL];
+    }
+}
+
+- (void)testHelpMenuOpensLocalGuidesForThisFork
+{
+    NSMenu *menu = NSApp.helpMenu;
+    NSDocumentController *controller = NSDocumentController.sharedDocumentController;
+    NSBundle *bundle = NSBundle.mainBundle;
+    NSString *locale = bundle.preferredLocalizations.firstObject;
+    NSDictionary *titles = @{
+        @"zh-Hans": @[@"MacDown 使用指南", @"参与 MacDown 项目"],
+        @"en": @[@"MacDown User Guide", @"Contribute to MacDown"],
+    };
+    self.continueAfterFailure = NO;
+    for (NSString *resource in @[@"help", @"contribute"])
+    {
+        BOOL help = [resource isEqualToString:@"help"];
+        SEL action = NSSelectorFromString(help ? @"showHelp:" : @"showContributing:");
+        NSInteger index = [menu indexOfItemWithTarget:NSApp.delegate andAction:action];
+        XCTAssertGreaterThanOrEqual(index, 0);
+        if (titles[locale])
+            XCTAssertEqualObjects([menu itemAtIndex:index].title, titles[locale][help ? 0 : 1]);
+
+        NSURL *source = [bundle URLForResource:resource withExtension:@"md"];
+        XCTAssertNotNil(source);
+        if (titles[locale])
+            XCTAssertTrue([source.path containsString:[locale stringByAppendingString:@".lproj/"]]);
+        NSURL *target = [MPExampleDirectory() URLByAppendingPathComponent:source.lastPathComponent];
+        XCTAssertFalse([NSDocumentController mp_shouldNoteRecentDocumentURL:target]);
+        XCTAssertNotEqualObjects(target.URLByDeletingLastPathComponent.path,
+                                 NSFileManager.defaultManager.temporaryDirectory.path);
+        [menu performActionForItemAtIndex:index];
+        NSDate *deadline = [NSDate dateWithTimeIntervalSinceNow:10];
+        MPDocument *document;
+        do {
+            [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:.02]];
+            document = (MPDocument *)[controller documentForURL:target];
+        } while ((!document || !document.html.length) && deadline.timeIntervalSinceNow > 0);
+        @try
+        {
+            XCTAssertNotNil(document);
+            XCTAssertEqualObjects([NSData dataWithContentsOfURL:source], [NSData dataWithContentsOfURL:target]);
+            XCTAssertTrue([document.html containsString:@"https://github.com/HolgerZhang/macdown"]);
+            XCTAssertTrue([document.html containsString:@"Holger Zhang"]);
+            XCTAssertFalse([document.html containsString:@"<img src=\"https://"]);
+            XCTAssertTrue([document.html containsString:help ? @"Updates/stable.xml" : @"modernize/arm64"]);
+            XCTAssertFalse([document.html containsString:@"gitter.im"]);
+        }
+        @finally
+        {
+            [document close];
+        }
     }
 }
 

@@ -606,13 +606,13 @@ DQ
                     <modifierMask key="keyEquivalentModifierMask"/>
                     <menu key="submenu" title="Help" systemMenu="help" id="F2S-fz-NVQ">
                         <items>
-                            <menuItem title="MacDown Help" id="ugx-EN-xKu">
+                            <menuItem title="MacDown User Guide" id="ugx-EN-xKu">
                                 <modifierMask key="keyEquivalentModifierMask"/>
                                 <connections>
                                     <action selector="showHelp:" target="eq0-c4-vgQ" id="8IP-1m-7eG"/>
                                 </connections>
                             </menuItem>
-                            <menuItem title="Contributing to MacDown" id="K3J-v5-s91">
+                            <menuItem title="Contribute to MacDown" id="K3J-v5-s91">
                                 <modifierMask key="keyEquivalentModifierMask"/>
                                 <connections>
                                     <action selector="showContributing:" target="eq0-c4-vgQ" id="kry-sc-poi"/>

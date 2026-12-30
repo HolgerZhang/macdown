@@ -62,3 +62,5 @@
 /* (No Comment) */
 "WORDS_PLURAL_STRING" = "%@ orð;%@ orð";
 
+/* Shell utility status */
+"Command path in use" = "Slóð skipunar er í notkun";

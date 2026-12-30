@@ -29,15 +29,14 @@ NS_INLINE void MPOpenBundledFile(NSString *resource, NSString *extension)
 {
     NSURL *source = [[NSBundle mainBundle] URLForResource:resource
                                             withExtension:extension];
-    NSString *filename = source.absoluteString.lastPathComponent;
-    NSURL *target = [NSURL fileURLWithPathComponents:@[NSTemporaryDirectory(),
-                                                       filename]];
-    BOOL ok = NO;
-    NSFileManager *manager = [NSFileManager defaultManager];
-    [manager removeItemAtURL:target error:NULL];
-    ok = [manager copyItemAtURL:source toURL:target error:NULL];
-
-    if (!ok)
+    if (!source)
+        return;
+    NSURL *target = [MPExampleDirectory() URLByAppendingPathComponent:source.lastPathComponent];
+    if (!target)
+        return;
+    NSFileManager *files = NSFileManager.defaultManager;
+    if (![target checkResourceIsReachableAndReturnError:NULL] &&
+        ![files copyItemAtURL:source toURL:target error:NULL])
         return;
     NSDocumentController *c = [NSDocumentController sharedDocumentController];
     [c openDocumentWithContentsOfURL:target display:YES completionHandler:
@@ -79,10 +78,10 @@ NS_INLINE void treat(void)
     if ([[defaults objectForKey:kMPTreatLastSeenStampKey] isEqual:stamp])
         return;
 
+    NSURL *url = [MPExampleDirectory() URLByAppendingPathComponent:key];
+    if (!url || ![data[key] writeToURL:url options:NSDataWritingWithoutOverwriting error:NULL])
+        return;
     [defaults setObject:stamp forKey:kMPTreatLastSeenStampKey];
-    NSArray *components = @[NSTemporaryDirectory(), key];
-    NSURL *url = [NSURL fileURLWithPathComponents:components];
-    [data[key] writeToURL:url atomically:NO];
 
     // Make sure this is opened last and immediately visible.
     NSDocumentController *c = [NSDocumentController sharedDocumentController];

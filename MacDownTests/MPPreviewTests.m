@@ -373,6 +373,26 @@
     XCTAssertFalse([html containsString:@"macDownDiagrams"]);
 }
 
+- (void)testGuideRendersLocalExamples
+{
+    MPPreferences *prefs = MPPreferences.sharedInstance;
+    prefs.htmlGraphviz = YES;
+    prefs.htmlMermaid = YES;
+    prefs.htmlMathJax = YES;
+    NSURL *url = [NSBundle.mainBundle URLForResource:@"help" withExtension:@"md"];
+    NSString *help = [NSString stringWithContentsOfURL:url encoding:NSUTF8StringEncoding error:NULL];
+    XCTAssertTrue(help.length > 0);
+    [self openMarkdown:help];
+    XCTAssertEqualObjects([self evaluate:@"document.querySelectorAll('img.macdown-diagram').length"], @2);
+    XCTAssertEqualObjects([self evaluate:@"document.querySelectorAll('mjx-container svg').length"], @2);
+    XCTAssertEqualObjects([self evaluate:@"document.querySelectorAll('mjx-merror,[data-mjx-error]').length"], @0);
+    XCTAssertEqualObjects([self evaluate:@"document.querySelectorAll('table tr').length"], @9);
+    XCTAssertEqualObjects([self evaluate:@"document.querySelectorAll('tr td:nth-child(4)').length"], @0);
+    XCTAssertEqualObjects([self evaluate:@"document.querySelectorAll('input[type=checkbox]').length"], @3);
+    XCTAssertEqualObjects([self evaluate:@"document.querySelectorAll('img[src^=http], script[src]').length"], @0);
+    XCTAssertTrue([[self evaluate:@"document.body.innerText"] containsString:@"HolgerZhang/macdown"]);
+}
+
 - (void)testMathIsRenderedByLocalScripts
 {
     MPPreferences.sharedInstance.htmlMathJax = YES;

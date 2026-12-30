@@ -34,6 +34,7 @@ NSString *MPThemePathForName(NSString *name);
 NSURL *MPHighlightingThemeURLForName(NSString *name);
 NSString *MPReadFileOfPath(NSString *path);
 
+NSURL *MPExampleDirectory(void);
 NSDictionary *MPGetDataMap(NSString *name);
 
 

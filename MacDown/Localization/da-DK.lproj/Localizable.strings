@@ -140,3 +140,5 @@
 /* (No Comment) */
 "WORDS_PLURAL_STRING" = "%@ ord;%@ ord";
 
+/* Shell utility status */
+"Command path in use" = "Kommandostien er i brug";

@@ -154,6 +154,22 @@ NSString *MPReadFileOfPath(NSString *path)
     return s;
 }
 
+// 使用独立目录保存当前进程的可编辑示例，避免覆盖临时目录下的同名文件。
+NSURL *MPExampleDirectory(void)
+{
+    static NSURL *directory;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        NSFileManager *files = NSFileManager.defaultManager;
+        NSURL *url = [files.temporaryDirectory
+            URLByAppendingPathComponent:NSUUID.UUID.UUIDString isDirectory:YES];
+        if ([files createDirectoryAtURL:url withIntermediateDirectories:NO
+                             attributes:nil error:NULL])
+            directory = url;
+    });
+    return directory;
+}
+
 NSDictionary *MPGetDataMap(NSString *name)
 {
     if (!name.length)

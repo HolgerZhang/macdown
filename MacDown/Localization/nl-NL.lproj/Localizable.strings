@@ -140,3 +140,5 @@
 /* (No Comment) */
 "WORDS_PLURAL_STRING" = "%@ woord;%@ woorden";
 
+/* Shell utility status */
+"Command path in use" = "Opdrachtpad is in gebruik";

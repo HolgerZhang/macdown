@@ -140,3 +140,5 @@
 /* (No Comment) */
 "WORDS_PLURAL_STRING" = "%@ word;%@ words";
 
+/* Shell utility status */
+"Command path in use" = "コマンドのパスは使用中です";

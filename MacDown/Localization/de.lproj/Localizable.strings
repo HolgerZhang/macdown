@@ -140,3 +140,5 @@
 /* (No Comment) */
 "WORDS_PLURAL_STRING" = "%@ Wort;%@ Wörter";
 
+/* Shell utility status */
+"Command path in use" = "Befehlspfad ist belegt";

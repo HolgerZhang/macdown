@@ -140,3 +140,5 @@
 /* (No Comment) */
 "WORDS_PLURAL_STRING" = "%@ palabra;%@ palabras";
 
+/* Shell utility status */
+"Command path in use" = "Ruta del comando en uso";

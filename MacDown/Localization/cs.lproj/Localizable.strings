@@ -140,3 +140,5 @@
 /* (No Comment) */
 "WORDS_PLURAL_STRING" = "%@ slovo;%@ slov";
 
+/* Shell utility status */
+"Command path in use" = "Cesta k příkazu je obsazena";

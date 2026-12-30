@@ -178,8 +178,8 @@
 /* Class = "NSMenuItem"; title = "Shift Left"; ObjectID = "Jzs-tR-jkL"; */
 "Jzs-tR-jkL.title" = "向左缩进";
 
-/* Class = "NSMenuItem"; title = "Contributing to MacDown"; ObjectID = "K3J-v5-s91"; */
-"K3J-v5-s91.title" = "向 MarkDown 贡献";
+/* Class = "NSMenuItem"; title = "Contribute to MacDown"; ObjectID = "K3J-v5-s91"; */
+"K3J-v5-s91.title" = "参与 MacDown 项目";
 
 /* Class = "NSMenuItem"; title = "Revert to Saved"; ObjectID = "KaW-ft-85H"; */
 "KaW-ft-85H.title" = "恢复至上次保存";
@@ -280,8 +280,8 @@
 /* Class = "NSMenuItem"; title = "Capitalize"; ObjectID = "UEZ-Bs-lqG"; */
 "UEZ-Bs-lqG.title" = "首字母大写";
 
-/* Class = "NSMenuItem"; title = "MacDown Help"; ObjectID = "ugx-EN-xKu"; */
-"ugx-EN-xKu.title" = "MacDown 帮助";
+/* Class = "NSMenuItem"; title = "MacDown User Guide"; ObjectID = "ugx-EN-xKu"; */
+"ugx-EN-xKu.title" = "MacDown 使用指南";
 
 /* Class = "NSMenu"; title = "MacDown"; ObjectID = "uQy-DD-JDr"; */
 "uQy-DD-JDr.title" = "MacDown";

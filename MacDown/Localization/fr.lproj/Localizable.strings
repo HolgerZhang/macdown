@@ -140,3 +140,5 @@
 /* (No Comment) */
 "WORDS_PLURAL_STRING" = "%@ mot;%@ mots";
 
+/* Shell utility status */
+"Command path in use" = "Chemin de commande déjà utilisé";
