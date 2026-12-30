@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""构建本地通用包，用 Developer ID 和 Sparkle 分别签名。"""
+"""构建通用包和 Apple Silicon 专用包，用 Developer ID 和 Sparkle 分别签名。"""
 
 import argparse
 import os
@@ -32,6 +32,27 @@ def sign_app(app, identity):
     run('codesign', '--verify', '--strict', '--deep', app)
 
 
+def check_architectures(app, expected):
+    # 包含 Quick Look、命令行和 Sparkle 的嵌套程序。跳过脚本和符号链接。
+    for path in app.rglob('*'):
+        if path.is_symlink() or not path.is_file() or not os.access(path, os.X_OK):
+            continue
+        if 'Mach-O' not in subprocess.check_output(['file', '-b', path], text=True):
+            continue
+        archs = subprocess.check_output(['lipo', '-archs', path], text=True).split()
+        if set(archs) != expected:
+            raise RuntimeError(f'{path}: {archs}, expected {sorted(expected)}')
+
+
+def package_app(source, app, package, identity, sign_update, arm_only):
+    args = ['--arch', 'arm64'] if arm_only else []
+    run('ditto', *args, source, app)
+    check_architectures(app, {'arm64'} if arm_only else {'arm64', 'x86_64'})
+    sign_app(app, identity)
+    run('ditto', '-c', '-k', '--keepParent', app, package)
+    return subprocess.check_output([sign_update, package], text=True).strip()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--identity', default='Developer ID Application',
@@ -49,8 +70,10 @@ def main():
     version = info['MPDisplayVersion']
     output = build / version
     archive = build / f'MacDownPlus-{version}-universal.zip'
-    if output.exists() or archive.exists():
-        parser.error(f'请先移走需要保留的同版本产物，输出路径为 {output} 和 {archive}')
+    arm_archive = build / f'MacDownPlus-{version}-arm64.zip'
+    for path in (output, archive, arm_archive):
+        if path.exists():
+            parser.error(f'同版本产物已存在，请先移走需要保留的文件：{path}')
 
     sparkle = Path('Pods/Sparkle/bin')
     public_key = subprocess.check_output([sparkle / 'generate_keys', '-p'], text=True)
@@ -58,22 +81,26 @@ def main():
         parser.error('本机钥匙串中的 Sparkle 公钥与应用配置不一致。')
 
     with tempfile.TemporaryDirectory(dir=build) as tmp:
-        app = Path(tmp) / source.name
-        run('ditto', source, app)
-        sign_app(app, args.identity)
-        package = Path(tmp) / archive.name
-        run('ditto', '-c', '-k', '--keepParent', app, package)
-        signature = subprocess.check_output([sparkle / 'sign_update', package], text=True)
-        output.mkdir()
-        app.rename(output / app.name)
-        package.rename(archive)
-    print(output / app.name, archive, sep='\n')
+        staging = Path(tmp) / version
+        (staging / 'arm64').mkdir(parents=True)
+        signer = sparkle / 'sign_update'
+        signature = package_app(source, staging / source.name, Path(tmp) / archive.name,
+                                args.identity, signer, arm_only=False)
+        arm_signature = package_app(source, staging / 'arm64' / source.name,
+                                    Path(tmp) / arm_archive.name, args.identity,
+                                    signer, arm_only=True)
+        staging.rename(output)
+        for package in (archive, arm_archive):
+            (Path(tmp) / package.name).rename(package)
+    print(output / source.name, archive, output / 'arm64' / source.name, arm_archive, sep='\n')
+    # 两种架构共用更新源。通用包适用于全部客户端，arm64 包供单独下载。
+    print(f'{arm_archive.name} {arm_signature}')
     print(f"""<item>
   <title>MacDown+ {version}</title>
   <sparkle:minimumSystemVersion>{info['LSMinimumSystemVersion']}</sparkle:minimumSystemVersion>
   <enclosure url="https://github.com/HolgerZhang/macdown/releases/download/v{version}/{archive.name}"
              sparkle:version="{info['CFBundleVersion']}" sparkle:shortVersionString="{version}"
-             {signature.strip()} type="application/octet-stream" />
+             {signature} type="application/octet-stream" />
 </item>""")
 
 
