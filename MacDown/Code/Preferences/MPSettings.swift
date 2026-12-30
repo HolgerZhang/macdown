@@ -1,17 +1,20 @@
 import SwiftUI
+import Sparkle
 import UniformTypeIdentifiers
 
 private enum Page: Int, CaseIterable, Identifiable {
-    case general, appearance, editor, markdown, preview, terminal
+    case general, appearance, editor, markdown, preview, terminal, updates, about
     var id: Int { rawValue }
     var title: String {
         [
             localized("General", "常规"), localized("Appearance", "外观"), localized("Editor", "编辑器"),
             "Markdown", localized("Preview & Export", "预览与导出"), localized("Terminal", "终端"),
+            localized("Updates", "更新"), localized("About", "关于"),
         ][rawValue]
     }
     var icon: String {
-        ["gearshape", "circle.lefthalf.filled", "pencil", "number", "doc.richtext", "terminal"][rawValue]
+        ["gearshape", "circle.lefthalf.filled", "pencil", "number", "doc.richtext", "terminal",
+         "arrow.triangle.2.circlepath", "info.circle"][rawValue]
     }
 }
 
@@ -19,7 +22,7 @@ private enum Control {
     case toggle
     case choice([String])
     case number(ClosedRange<Int>)
-    case themes, font, folder, transfer, terminal
+    case themes, font, folder, transfer, terminal, updates, automaticUpdates, about
 }
 
 private struct Setting: Identifiable {
@@ -51,12 +54,17 @@ private let catalog: [Setting] = [
     Setting(.general, "supressesUntitledDocumentOnLaunch", "Skip blank document on launch", "启动时不新建空白文档"),
     Setting(.general, "reloadExternal", "Reload unedited files after external changes", "外部修改文件后自动刷新未编辑的文档"),
     Setting(.general, "createFileForLinkTarget", "Create missing files when following links", "打开链接时创建缺失的文件"),
-    Setting(.general, "updateIncludesPreReleases", "Include pre-releases in updates", "检查更新时包含测试版"),
     Setting(.general, "transfer", "Settings file", "设置文件", .transfer, "导入 导出 import export"),
     Setting(
         .appearance, "appearanceMode", "Appearance", "外观", .themes,
         "浅色 深色 跟随系统 配色 主题 高亮 theme CSS Prism dark light system"),
     Setting(.editor, "editorBaseFontInfo", "Font", "字体", .font, "字号 size"),
+    Setting(
+        .editor, #keyPath(MPPreferences.pastedImageLocation), "Save pasted images in", "粘贴图片保存到",
+        .choice([
+            localized("Document folder", "当前文档目录"), localized("System cache", "系统缓存目录"),
+            localized(".assets in document folder", "文档目录下的 .assets 文件夹"),
+        ]), "截图 缓存 文件夹 screenshot cache .assets"),
     Setting(.editor, "editorLineSpacing", "Line spacing", "行距", .number(0...80)),
     Setting(.editor, "editorHorizontalInset", "Horizontal inset", "左右边距", .number(0...300)),
     Setting(.editor, "editorVerticalInset", "Vertical inset", "上下边距", .number(0...300)),
@@ -113,6 +121,10 @@ private let catalog: [Setting] = [
         .preview, "pdfPageBreaks", "Start each level-one heading on a new PDF page", "PDF 一级标题另起一页", .toggle,
         "分页 page break"),
     Setting(.terminal, "terminal", "Command line", "命令行工具", .terminal, "macdown CLI 终端"),
+    Setting(.updates, "checkUpdates", "Check for Updates…", "检查更新…", .updates, "版本 version"),
+    Setting(.updates, "automaticUpdates", "Automatically check for updates", "自动检查更新", .automaticUpdates),
+    Setting(.updates, "updateIncludesPreReleases", "Include pre-releases in updates", "检查更新时包含测试版"),
+    Setting(.about, "about", "About MacDown+", "关于 MacDown+", .about, "版本 贡献者 官网 version contributors GitHub MIT"),
 ]
 
 // Only portable display and editing options belong in a settings file.
@@ -148,7 +160,7 @@ public final class MPSettings: NSObject {
                         let size = dict["size"] as? Double, (6...100).contains(size),
                         NSFont(name: name, size: size) != nil
                     else { throw invalid }
-                case .folder, .terminal, .transfer: continue
+                case .folder, .terminal, .transfer, .updates, .automaticUpdates, .about: continue
                 }
             } else {
                 continue
@@ -195,10 +207,11 @@ public final class MPSettings: NSObject {
         MPThemes.applyAppearance()
     }
 
-    @objc public static func window(_ preferences: MPPreferences, terminal: NSViewController, directory: URL)
+    @objc public static func window(_ preferences: MPPreferences, terminal: NSViewController, directory: URL,
+                                    updater: SPUStandardUpdaterController)
         -> NSWindowController
     {
-        let root = SettingsView(preferences: preferences, terminal: terminal, directory: directory)
+        let root = SettingsView(preferences: preferences, terminal: terminal, directory: directory, updater: updater)
         let window = NSWindow(contentViewController: NSHostingController(rootView: root))
         window.title = localized("Settings", "设置")
         window.styleMask = [.titled, .closable, .resizable]
@@ -221,6 +234,10 @@ private struct SettingsView: View {
     let preferences: MPPreferences
     let terminal: NSViewController
     let directory: URL
+    let updater: SPUStandardUpdaterController
+    @State private var canCheck = false
+    @State private var automaticChecks = false
+    @State private var lastCheck: Date?
     @State private var page: Page = .general
     @State private var search = ""
     @State private var generation = 0
@@ -270,7 +287,7 @@ private struct SettingsView: View {
                                         .white
                                     )
                                     .background(
-                                        [Color.gray, .blue, .orange, .indigo, .teal, .black][item.rawValue],
+                                        [Color.gray, .blue, .orange, .indigo, .teal, .black, .green, .blue][item.rawValue],
                                         in: RoundedRectangle(cornerRadius: 6))
                                     Text(item.title).fontWeight(selected ? .medium : .regular).lineLimit(1)
                                     Spacer(minLength: 0)
@@ -333,7 +350,13 @@ private struct SettingsView: View {
                 Spacer()
                 Picker(s.label, selection: binding(s.id, 0)) {
                     ForEach(options.indices, id: \.self) { i in Text(options[i]).tag(i) }
-                }.labelsHidden().frame(width: 180)
+                }.labelsHidden().fixedSize()
+            }
+            if s.id == #keyPath(MPPreferences.pastedImageLocation) && preferences.pastedImageLocation == .cache {
+                Text(localized("macOS may delete cached images. Use the document folder for files you want to keep.",
+                               "系统可能清理缓存。需要长期保留的图片，请保存到文档目录。"))
+                    .font(.callout).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.top, 6)
             }
         case .number(let range):
             let bounds = Double(range.lowerBound)...Double(range.upperBound)
@@ -351,6 +374,43 @@ private struct SettingsView: View {
             }
         case .font: fontPicker
         case .themes: themes
+        case .updates:
+            HStack(spacing: 12) {
+                Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 54, height: 54)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("MacDown+ \(version)").fontWeight(.medium)
+                    if let date = lastCheck {
+                        Text(localized("Last checked ", "上次检查 ") + date.formatted(date: .abbreviated, time: .shortened))
+                            .foregroundStyle(.secondary).font(.callout)
+                    }
+                }
+                Spacer()
+                Button(s.label) { updater.checkForUpdates(nil) }.disabled(!canCheck)
+            }
+            .onReceive(updater.updater.publisher(for: \.canCheckForUpdates)) { canCheck = $0 }
+            .onReceive(updater.updater.publisher(for: \.lastUpdateCheckDate)) { lastCheck = $0 }
+        case .automaticUpdates:
+            Toggle(isOn: Binding(get: { automaticChecks }, set: { updater.updater.automaticallyChecksForUpdates = $0 })) {
+                Text(s.label).frame(maxWidth: .infinity, alignment: .leading)
+            }.toggleStyle(.switch).controlSize(.small)
+                .onReceive(updater.updater.publisher(for: \.automaticallyChecksForUpdates)) { automaticChecks = $0 }
+        case .about:
+            VStack(spacing: 10) {
+                Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 104, height: 104)
+                Text("MacDown+").font(.title.bold())
+                Text(localized("Version ", "版本 ") + version).foregroundStyle(.secondary).textSelection(.enabled)
+                Text(Bundle.main.object(forInfoDictionaryKey: "NSHumanReadableCopyright") as? String ?? "")
+                    .foregroundStyle(.secondary)
+                HStack(spacing: 20) {
+                    Link(localized("Website", "官网"), destination: URL(string: "https://macdown.holger.host/")!)
+                    Link("GitHub", destination: URL(string: "https://github.com/HolgerZhang/macdown")!)
+                    Link(localized("MIT License", "MIT 许可证"),
+                         destination: URL(string: "https://github.com/HolgerZhang/macdown/blob/master/LICENSE/macdown.txt")!)
+                }.padding(.vertical, 8)
+                Button(localized("Contributors…", "贡献者…")) {
+                    NSApp.sendAction(NSSelectorFromString("showAboutPanel:"), to: NSApp.delegate, from: nil)
+                }
+            }.frame(maxWidth: .infinity).padding(.vertical, 16)
         case .folder:
             HStack {
                 Text(s.label)
@@ -377,6 +437,12 @@ private struct SettingsView: View {
                 Button(localized("Export…", "导出…")) { transfer(true) }
             }
         }
+    }
+
+    private var version: String {
+        let info = Bundle.main.infoDictionary ?? [:]
+        let name = info["MPDisplayVersion"] as? String ?? info["CFBundleShortVersionString"] as? String ?? ""
+        return "\(name) (\(info["CFBundleVersion"] as? String ?? ""))"
     }
 
     func transfer(_ saving: Bool) {
@@ -491,7 +557,7 @@ private struct SettingsView: View {
                     Picker(title, selection: binding(MPThemes.key(i, active), name)) {
                         Text(i == 2 ? localized("Default", "默认") : localized("None", "无")).tag("")
                         ForEach(names(i), id: \.self) { Text($0).tag($0) }
-                    }.labelsHidden().frame(width: 215)
+                    }.labelsHidden().frame(width: 215, alignment: .trailing)
                 }
             }
             HStack {

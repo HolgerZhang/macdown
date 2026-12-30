@@ -10,6 +10,11 @@
 
 #import "MPEditorView.h"
 #import "MPEditing.h"
+#import "MPPreferences.h"
+#import "MPUtilities.h"
+#import <fcntl.h>
+#import <sys/stat.h>
+#import <unistd.h>
 #import <ImageIO/ImageIO.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 
@@ -235,6 +240,51 @@ static NSString *MPDroppedImageReference(NSURL *url, NSURL *folder)
     }
 }
 
+- (NSString *)savePastedPNG:(NSData *)png inFolder:(NSURL *)folder error:(NSError **)error
+{
+    MPPastedImageLocation location = MPPreferences.sharedInstance.pastedImageLocation;
+    NSFileManager *files = NSFileManager.defaultManager;
+    NSURL *destination = folder;
+    if (location == MPPastedImageLocationCache)
+    {
+        destination = MPPastedImageCacheDirectory();
+        if (![files createDirectoryAtURL:destination withIntermediateDirectories:YES attributes:nil error:error])
+            return nil;
+    }
+    else if (!folder.isFileURL)
+        return MPEmbeddedPNG(png);
+    else if (location == MPPastedImageLocationAssets)
+    {
+        destination = [folder URLByAppendingPathComponent:@".assets" isDirectory:YES];
+        if (mkdir(destination.fileSystemRepresentation, 0755) < 0 && errno != EEXIST)
+        {
+            if (error) *error = [NSError errorWithDomain:NSPOSIXErrorDomain code:errno userInfo:@{NSURLErrorKey:destination}];
+            return nil;
+        }
+    }
+
+    // Open the directory itself so a substituted .assets symlink cannot redirect the write.
+    NSString *name = [NSString stringWithFormat:@"image-%@.png", NSUUID.UUID.UUIDString];
+    int flags = O_RDONLY | O_DIRECTORY | O_CLOEXEC;
+    if (location != MPPastedImageLocationDocument) flags |= O_NOFOLLOW;
+    int dir = open(destination.path.fileSystemRepresentation, flags);
+    int fd = dir < 0 ? -1 : openat(dir, name.fileSystemRepresentation, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
+    if (fd < 0)
+    {
+        if (error) *error = [NSError errorWithDomain:NSPOSIXErrorDomain code:errno userInfo:@{NSURLErrorKey:destination}];
+        if (dir >= 0) close(dir);
+        return nil;
+    }
+    NSFileHandle *handle = [[NSFileHandle alloc] initWithFileDescriptor:fd closeOnDealloc:YES];
+    BOOL saved = [handle writeData:png error:error] && [handle closeAndReturnError:error];
+    if (!saved) unlinkat(dir, name.fileSystemRepresentation, 0);
+    close(dir);
+    if (!saved) return nil;
+    if (location == MPPastedImageLocationCache)
+        return [MPPastedImageCachePrefix() stringByAppendingString:name];
+    return location == MPPastedImageLocationAssets ? [@".assets" stringByAppendingPathComponent:name] : name;
+}
+
 - (BOOL)pasteImageFromPasteboard:(NSPasteboard *)board
 {
     if (!self.editable || [board stringForType:NSPasteboardTypeString] ||
@@ -248,22 +298,13 @@ static NSString *MPDroppedImageReference(NSURL *url, NSURL *folder)
     if (!png.length) return NO;
     NSDocument *document = self.window.windowController.document;
     NSURL *folder = document.fileURL.URLByDeletingLastPathComponent;
-    NSString *reference = nil;
-    if (folder.isFileURL)
+    NSError *error = nil;
+    NSString *reference = [self savePastedPNG:png inFolder:folder error:&error];
+    if (!reference)
     {
-        NSString *name = [NSString stringWithFormat:@"image-%@.png",NSUUID.UUID.UUIDString];
-        NSURL *file = [folder URLByAppendingPathComponent:name];
-        NSError *error = nil;
-        if (![png writeToURL:file options:NSDataWritingWithoutOverwriting error:&error])
-        {
-            [self presentError:error];
-            return YES;
-        }
-        reference = MPDroppedImageReference(file,folder);
+        [self presentError:error];
+        return YES;
     }
-    else
-        reference = [@"data:image/png;base64," stringByAppendingString:[png base64EncodedStringWithOptions:0]];
-    if (!reference) return NO;
     [self insertText:[NSString stringWithFormat:@"![](%@)",reference] replacementRange:self.selectedRange];
     return YES;
 }

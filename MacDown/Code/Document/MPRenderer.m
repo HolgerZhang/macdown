@@ -8,6 +8,9 @@
 
 #import "MPRenderer.h"
 #import <limits.h>
+#import <fcntl.h>
+#import <sys/stat.h>
+#import <unistd.h>
 #import <HBHandlebars/HBHandlebars.h>
 #import "MPMarkdownHTML.h"
 #import "NSJSONSerialization+File.h"
@@ -201,6 +204,38 @@ static NSIndexSet *MPScrollReferenceOffsets(NSString *markdown, NSUInteger offse
 }
 
 
+// Keep the original file links in Markdown and exported HTML. Only the preview
+// needs an inline copy because WebKit has no read access to the app cache.
+static NSString *MPPreviewBody(NSString *html)
+{
+    if (![html containsString:@"<img src=\"file:///"]) return html;
+    NSString *pattern = [NSString stringWithFormat:@"<img src=\"(%@(image-[0-9a-fA-F-]{36}\\.png))\"",
+                         [NSRegularExpression escapedPatternForString:MPPastedImageCachePrefix()]];
+    NSRegularExpression *images = [NSRegularExpression regularExpressionWithPattern:pattern options:0 error:NULL];
+    NSArray *matches = [images matchesInString:html options:0 range:NSMakeRange(0,html.length)];
+    if (!matches.count) return html;
+    int dir = open(MPPastedImageCacheDirectory().path.fileSystemRepresentation, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+    if (dir < 0) return html;
+    NSMutableString *body = [html mutableCopy];
+    for (NSTextCheckingResult *match in matches.reverseObjectEnumerator)
+    {
+        NSString *name = [html substringWithRange:[match rangeAtIndex:2]];
+        int fd = openat(dir, name.fileSystemRepresentation, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC);
+        if (fd < 0) continue;
+        NSFileHandle *handle = [[NSFileHandle alloc] initWithFileDescriptor:fd closeOnDealloc:YES];
+        struct stat st;
+        if (fstat(fd, &st) == 0 && S_ISREG(st.st_mode))
+        {
+            NSData *data = [handle readDataToEndOfFileAndReturnError:NULL];
+            if (data.length >= 8 && !memcmp(data.bytes, "\x89PNG\r\n\x1a\n", 8))
+                [body replaceCharactersInRange:[match rangeAtIndex:1] withString:MPEmbeddedPNG(data)];
+        }
+        [handle closeAndReturnError:NULL];
+    }
+    close(dir);
+    return body;
+}
+
 @interface MPRenderer ()
 
 @property (copy) NSIndexSet *scrollReferenceOffsets;
@@ -216,6 +251,7 @@ static NSIndexSet *MPScrollReferenceOffsets(NSString *markdown, NSUInteger offse
 @property (readonly) NSArray *mathjaxScripts;
 @property (readonly) NSArray *stylesheets;
 @property (copy) NSString *currentHtml;
+@property (copy) NSString *previewBody;
 @property (copy) NSString *renderedMarkdown;
 @property (strong) NSOperationQueue *parseQueue;
 @property int extensions;
@@ -491,6 +527,7 @@ NS_INLINE hoedown_buffer *language_addition(
         hoedown_html_renderer_free(renderer);
         if (front)
             html = [NSString stringWithFormat:@"%@\n%@", front, html ?: @""];
+        NSString *previewBody = MPPreviewBody(html);
         NSIndexSet *references = MPScrollReferenceOffsets(markdown, offset,
             extensions & HOEDOWN_EXT_FENCED_CODE);
         // 已经在执行的任务无法取消，只将最后一次编辑的结果交给预览。
@@ -501,6 +538,7 @@ NS_INLINE hoedown_buffer *language_addition(
             strongSelf.renderedMarkdown = source;
             strongSelf.scrollReferenceOffsets = references;
             strongSelf.currentHtml = html;
+            strongSelf.previewBody = previewBody;
             strongSelf.currentLanguages = languages;
             [strongSelf render];
         });
@@ -562,7 +600,7 @@ NS_INLINE hoedown_buffer *language_addition(
 
     NSString *title = [self.dataSource rendererHTMLTitle:self];
     NSString *html = MPGetHTML(
-        title, self.currentHtml, self.stylesheets, MPAssetEmbedded,
+        title, self.previewBody, self.stylesheets, MPAssetEmbedded,
         @[], MPAssetNone);
     self.wrapCode = [NSUserDefaults.standardUserDefaults boolForKey:@"wrapCode"];
     self.pageBreaks = [NSUserDefaults.standardUserDefaults boolForKey:@"pdfPageBreaks"];

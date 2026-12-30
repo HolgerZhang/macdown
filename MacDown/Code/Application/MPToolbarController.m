@@ -51,8 +51,17 @@ static CGFloat itemWidth = 37;
     NSMenuItem *toggleEditorMenuItem = [[NSMenuItem alloc] initWithTitle:@"" action:@selector(toggleEditorPane:) keyEquivalent:@"e"];
     NSMenuItem *togglePreviewMenuItem = [[NSMenuItem alloc] initWithTitle:@"" action:@selector(togglePreviewPane:) keyEquivalent:@"p"];
     
+    NSToolbarItem *sidebar = [[NSToolbarItem alloc] initWithItemIdentifier:@"sidebar"];
+    sidebar.label = NSLocalizedString(@"Toggle Sidebar", @"");
+    sidebar.paletteLabel = sidebar.label;
+    sidebar.toolTip = NSLocalizedString(@"Show or hide the outline and file browser", @"");
+    sidebar.image = [NSImage imageWithSystemSymbolName:@"sidebar.left" accessibilityDescription:sidebar.label];
+    sidebar.action = @selector(toggleNavigator:);
+    sidebar.visibilityPriority = NSToolbarItemVisibilityPriorityHigh;
+
     // Set up all available toolbar items
     self->toolbarItems = @[
+        sidebar,
         [self toolbarItemGroupWithIdentifier:@"indent-group" separated:YES label:NSLocalizedString(@"Shift Left/Right", @"") items:@[
             [self toolbarItemWithIdentifier:@"shift-left" label:NSLocalizedString(@"Shift Left", @"Shift text to the left toolbar button") icon:@"ToolbarIconShiftLeft" action:@selector(unindent:)],
             [self toolbarItemWithIdentifier:@"shift-right" label:NSLocalizedString(@"Shift Right", @"Shift text to the right toolbar button") icon:@"ToolbarIconShiftRight" action:@selector(indent:)]
@@ -149,6 +158,7 @@ static CGFloat itemWidth = 37;
         }
     }
     
+    if (item.action == @selector(toggleNavigator:)) item.target = self.document;
     return item;
 }
 

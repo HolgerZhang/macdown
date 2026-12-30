@@ -114,6 +114,7 @@ static NSString * const kMPDefaultHtmlStyleName = @"GitHub2";
 @dynamic editorScrollsPastEnd;
 @dynamic editorEnsuresNewlineAtEndOfFile;
 @dynamic editorUnorderedListMarkerType;
+@dynamic pastedImageLocation;
 
 @dynamic previewZoomRelativeToBaseFontSize;
 

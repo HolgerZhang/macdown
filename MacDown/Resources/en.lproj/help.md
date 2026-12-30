@@ -2,7 +2,7 @@
 
 [HolgerZhang/macdown](https://github.com/HolgerZhang/macdown) · [Releases](https://github.com/HolgerZhang/macdown/releases/latest) · [简体中文](https://github.com/HolgerZhang/macdown/blob/modernize/arm64/MacDown/Resources/zh-Hans.lproj/help.md)
 
-Welcome to MacDown+, maintained by Holger Zhang. This guide is a Markdown document. Edit a heading or the list below and watch the preview change. Save a copy in your own folder to keep your edits.
+Welcome to MacDown+, maintained by Holger Zhang. This guide opens in preview only. To try editing Markdown, choose View → Restore Editor Pane and change a heading or the list below. Save a copy in your own folder to keep your edits.
 
 - [x] Open a Markdown document
 - [ ] Press Return at the end of this line to add a task
@@ -22,10 +22,10 @@ Choose System to update open documents when macOS changes appearance. Configure 
 
 | Action | How |
 | --- | --- |
-| Show the outline | Press ⌃⌘S and select a heading |
+| Show the outline | Click the sidebar button on the left of the toolbar or press ⌃⌘S, then select a heading. Click again to hide the sidebar |
 | Browse a folder | Choose File → Open Folder or select Files in the sidebar |
 | Go to a source line | Press ⌘L and type a line number. Soft wraps do not count |
-| Search the preview | Press ⇧⌘F. Return finds the next match, ⇧Return the previous one and Esc closes search |
+| Search the preview | Press ⇧⌘F. Return finds the next match, ⇧Return the previous one. Press Esc or click Done to close search and clear the highlight |
 | Zoom this document | ⌥⌘= zooms in, ⌥⌘- zooms out and ⌥⌘0 restores actual size |
 
 Use View to toggle line numbers and invisible characters. Synchronized scrolling in Preview & Export aligns the panes at headings and standalone images. Turn it off to scroll independently.
@@ -97,7 +97,13 @@ TeX and MathML render offline by default. Try the inline expression \\(a^2+b^2=c
 
 ## Images, Quick Look and export
 
-Press ⌘V to paste a screenshot. Saved documents use a relative link to a new PNG beside the document. Untitled documents embed the image. Undo removes the reference and leaves the PNG on disk.
+Press ⌘V to paste a screenshot. Choose where to save PNG files under Settings → Editor → Save pasted images in.
+
+- **Document folder** (default) keeps images next to your Markdown file.
+- **`.assets` in document folder** creates a hidden subfolder on the first paste. Move it along with the document.
+- **System cache** uses an absolute path on this Mac. Use it for temporary images, as macOS may clear the cache and break the links.
+
+The first two options use relative links in saved documents and embed images in untitled documents. Undo removes the reference and leaves any saved PNG on disk.
 
 Save the document first, then drag images from its folder or a subfolder to keep relative paths. Drops from outside that folder or into unsaved documents embed image data. macOS can restrict access to manually linked files elsewhere. Remote images contact their servers.
 
@@ -114,7 +120,7 @@ macdown --export "Reading notes.html" "Reading notes.md"
 
 ## Versions and updates
 
-About MacDown+ shows the version and build number. Check for Updates uses the [stable feed](https://github.com/HolgerZhang/macdown/blob/modernize/arm64/Updates/stable.xml) for this fork. Enabling pre-releases in General settings selects the [testing feed](https://github.com/HolgerZhang/macdown/blob/modernize/arm64/Updates/testing.xml). Choose Contribute to MacDown+ in the Help menu for the contribution guide.
+Settings → About shows the version, build number and project links. Open Settings → Updates to check manually or turn on automatic checks. The default is the [stable feed](https://github.com/HolgerZhang/macdown/blob/modernize/arm64/Updates/stable.xml) for this fork. Turning on Include pre-releases in updates selects the [testing feed](https://github.com/HolgerZhang/macdown/blob/modernize/arm64/Updates/testing.xml). Choose Contribute to MacDown+ in the Help menu for the contribution guide.
 
 [source]: https://github.com/HolgerZhang/macdown
 

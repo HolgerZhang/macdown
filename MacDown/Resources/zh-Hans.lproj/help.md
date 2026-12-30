@@ -2,7 +2,7 @@
 
 [HolgerZhang/macdown](https://github.com/HolgerZhang/macdown) · [正式版](https://github.com/HolgerZhang/macdown/releases/latest) · [English](https://github.com/HolgerZhang/macdown/blob/modernize/arm64/MacDown/Resources/en.lproj/help.md)
 
-欢迎使用由 Holger Zhang 维护的 MacDown+。这份指南本身就是一篇 Markdown 文档。试着修改编辑区中的标题或下面的列表，观察预览的变化。需要保留练习内容时，请另存为自己的文件。
+欢迎使用由 Holger Zhang 维护的 MacDown+。这份指南默认只显示预览。想练习 Markdown，可以在“视图”菜单中选择“恢复编辑窗格”，试着修改标题或下面的列表。要保留修改，请另存为自己的文件。
 
 - [x] 打开一篇 Markdown 文档
 - [ ] 在这一行末尾按回车键，添加新任务
@@ -22,10 +22,10 @@
 
 | 操作 | 方法 |
 | --- | --- |
-| 查看大纲 | 按 ⌃⌘S，点标题定位 |
+| 查看大纲 | 点击工具栏左侧的侧边栏按钮或按 ⌃⌘S，再点选标题。再次点击按钮可收起侧边栏 |
 | 浏览文件树 | 选择“文件”菜单中的“打开文件夹”，或在侧边栏切换到“文件” |
 | 跳转到源文件行 | 按 ⌘L，输入行号。软换行不计入行号 |
-| 搜索预览 | 按 ⇧⌘F。回车查找下一处，⇧回车查找上一处，Esc 关闭 |
+| 搜索预览 | 按 ⇧⌘F。回车查找下一处，⇧回车查找上一处，按 Esc 或点击“完成”关闭查找并清除高亮 |
 | 调整当前文档的显示比例 | ⌥⌘= 放大，⌥⌘- 缩小，⌥⌘0 还原 |
 
 在“视图”菜单切换行号和不可见字符。“预览与导出”中的同步滚动会按标题和独立图片对齐两个面板，关闭后可分别滚动。
@@ -95,7 +95,13 @@ digraph G { "笔记" -> "HTML"
 
 ## 图片、快速查看与导出
 
-按 ⌘V 粘贴截图。已保存的文档会把截图写成同目录下的 PNG 文件，正文使用相对路径。未保存的文档直接嵌入图片。撤销会移除 Markdown 引用，已写入的 PNG 会保留。
+按 ⌘V 粘贴截图。在“设置 → 编辑器 → 粘贴图片保存到”选择 PNG 文件的保存位置。
+
+- **当前文档目录**（默认）将图片与 Markdown 文件放在一起。
+- **文档目录下的 `.assets` 文件夹**将图片集中在隐藏的子文件夹里，首次粘贴时自动创建。移动文档时请一并移动这个文件夹。
+- **系统缓存目录**适合临时使用。文档中会写入本机的绝对路径，系统清理缓存后图片会失效。
+
+前两项使用相对路径。文档尚未保存时，图片会直接嵌入正文。撤销粘贴会移除引用，保留已经写入磁盘的图片。
 
 保存文档后从同目录或子目录拖入图片，可以保留相对路径。跨目录拖入图片或向未保存的文档拖入图片时，图片数据会嵌入 Markdown。手写的外部图片链接可能受系统读取权限影响，网络图片会访问对应服务器。
 
@@ -112,7 +118,7 @@ macdown --export "读书笔记.html" "读书笔记.md"
 
 ## 版本和更新
 
-在“关于 MacDown+”中查看版本和构建号。检查更新会读取本项目的[稳定版清单](https://github.com/HolgerZhang/macdown/blob/modernize/arm64/Updates/stable.xml)。在“常规”中勾选包含预发行版本后会改读[测试版清单](https://github.com/HolgerZhang/macdown/blob/modernize/arm64/Updates/testing.xml)。从“帮助”菜单选择“参与 MacDown+ 项目”可以查看贡献指南。
+“设置 → 关于”显示版本、构建号和项目链接。可以在“设置 → 更新”中手动检查更新或启用自动检查。默认读取本项目的[稳定版清单](https://github.com/HolgerZhang/macdown/blob/modernize/arm64/Updates/stable.xml)。开启“检查更新时包含测试版”后改读[测试版清单](https://github.com/HolgerZhang/macdown/blob/modernize/arm64/Updates/testing.xml)。从“帮助”菜单选择“参与 MacDown+ 项目”可以查看贡献指南。
 
 [source]: https://github.com/HolgerZhang/macdown
 

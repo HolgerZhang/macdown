@@ -44,6 +44,7 @@
 @end
 
 @interface MPEditorView (MPImageDropTesting)
+- (NSString *)savePastedPNG:(NSData *)png inFolder:(NSURL *)folder error:(NSError **)error;
 - (BOOL)insertDroppedImagesFromPasteboard:(NSPasteboard *)board;
 @end
 
@@ -52,7 +53,6 @@
 - (void)toggleInvisibles:(id)sender;
 - (void)zoomDocumentIn:(id)sender;
 - (void)zoomDocumentActual:(id)sender;
-- (void)toggleNavigator:(id)sender;
 - (void)jumpToHeading:(NSInteger)index;
 - (void)findInPreview:(id)sender;
 - (void)reloadExternalFile;
@@ -84,6 +84,7 @@
         withIntermediateDirectories:YES attributes:nil error:NULL]);
     MPPreferences *prefs = MPPreferences.sharedInstance;
     NSDictionary *options = @{@"appearanceMode":@"custom",@"editorLineNumbers":@NO,
+        @"pastedImageLocation":@0,
         @"showInvisibles":@NO,@"openInTabs":@NO,@"openLayout":@0,@"reloadExternal":@NO,
         @"foldFrontMatter":@NO,@"wrapCode":@NO,@"pdfPageNumbers":@NO,@"pdfPageBreaks":@NO,
         @"dark.editorStyleName":@"Tomorrow+",@"light.editorStyleName":@"Mou Paper+",
@@ -1326,6 +1327,9 @@
     XCTAssertNotNil(settings.window.contentView);
     [settings.window.contentView layoutSubtreeIfNeeded];
     XCTAssertGreaterThan(settings.window.contentView.frame.size.width,700);
+    NSMenu *appMenu = NSApp.mainMenu.itemArray.firstObject.submenu;
+    XCTAssertNotEqual([appMenu indexOfItemWithTarget:NSApp.delegate andAction:NSSelectorFromString(@"showAboutPanel:")],-1);
+    MPPreferences.sharedInstance.pastedImageLocation = MPPastedImageLocationAssets;
     NSError *error = nil;
     NSData *data = [MPSettings exportDataAndReturnError:&error];
     XCTAssertNil(error);
@@ -1333,14 +1337,18 @@
     NSDictionary *plist = [NSPropertyListSerialization propertyListWithData:data options:0 format:nil error:nil];
     NSDictionary *values = plist[@"settings"];
     XCTAssertNotNil(values[@"editorBaseFontInfo"]);
+    XCTAssertEqualObjects(values[@"pastedImageLocation"],@(MPPastedImageLocationAssets));
+    XCTAssertNil(values[@"automaticUpdates"]);
+    MPPreferences.sharedInstance.pastedImageLocation = MPPastedImageLocationDocument;
     XCTAssertNil(values[@"htmlDefaultDirectoryUrl"]);
     XCTAssertNil(values[@"filesToOpen"]);
     NSUserDefaults *ud = NSUserDefaults.standardUserDefaults;
     [ud setBool:YES forKey:@"editorLineNumbers"];
     XCTAssertTrue([MPSettings importData:data error:&error]);
+    XCTAssertEqual(MPPreferences.sharedInstance.pastedImageLocation,MPPastedImageLocationAssets);
     XCTAssertFalse([ud boolForKey:@"editorLineNumbers"]);
     for (NSDictionary *invalid in @[@{@"appearanceMode":@"wrong"},@{@"openLayout":@10},@{@"openLayout":@YES},
-                                    @{@"editorMaximumWidth":@(-1)},@{@"editorBaseFontInfo":@{}},
+                                    @{@"pastedImageLocation":@3},@{@"editorMaximumWidth":@(-1)},@{@"editorBaseFontInfo":@{}},
                                     @{@"editorStyleName":@"../test"},@{@"wrapCode":@"YES"}])
     {
         NSMutableDictionary *options = [invalid mutableCopy];
@@ -1405,7 +1413,111 @@
     [board releaseGlobally];
 }
 
-- (void)test31OutlineSearchAndTree
+- (void)test31PasteIntoAssetsAndCache
+{
+    [self openMarkdown:@"" atURL:[self.directory URLByAppendingPathComponent:@"图片 (1).md"]];
+    MPEditorView *editor = [self.document valueForKey:@"editor"];
+    NSPasteboard *board = [NSPasteboard pasteboardWithUniqueName];
+    [board setData:[NSImage imageNamed:NSImageNameFolder].TIFFRepresentation forType:NSPasteboardTypeTIFF];
+    NSMutableArray *cleanup = [NSMutableArray array];
+    @try {
+        for (NSNumber *option in @[@(MPPastedImageLocationAssets), @(MPPastedImageLocationAssets),
+                                   @(MPPastedImageLocationCache)])
+        {
+            MPPreferences.sharedInstance.pastedImageLocation = option.integerValue;
+            XCTAssertTrue([editor pasteImageFromPasteboard:board]);
+            BOOL cache = option.integerValue == MPPastedImageLocationCache;
+            XCTAssertTrue([editor.string hasPrefix:cache ? @"![](file:///" : @"![](.assets/image-"]);
+            NSString *reference = [editor.string substringWithRange:NSMakeRange(4,editor.string.length-5)];
+            NSURL *file = [NSURL URLWithString:reference relativeToURL:self.directory].absoluteURL;
+            if (cache)
+            {
+                NSString *base = NSSearchPathForDirectoriesInDomains(NSCachesDirectory,NSUserDomainMask,YES).firstObject;
+                XCTAssertTrue([file.path hasPrefix:[base stringByAppendingString:@"/"]]);
+                XCTAssertEqualObjects(file.URLByDeletingLastPathComponent.lastPathComponent,@"PastedImages");
+                [cleanup addObject:file];
+            }
+            XCTAssertNotNil([[NSImage alloc] initWithContentsOfURL:file]);
+            [self waitUntil:^BOOL{
+                return [self.document.html containsString:file.lastPathComponent] &&
+                    [[self.document valueForKey:@"isPreviewReady"] boolValue];
+            }];
+            XCTAssertTrue([[self evaluate:@"document.images[0]?.naturalWidth > 0"] boolValue],
+                          @"%@",[self evaluate:@"document.images[0]?.outerHTML"]);
+            [editor.undoManager undo];
+            XCTAssertEqualObjects(editor.string,@"");
+            XCTAssertTrue([file checkResourceIsReachableAndReturnError:nil]);
+        }
+        NSArray *assets = [NSFileManager.defaultManager contentsOfDirectoryAtPath:
+            [self.directory.path stringByAppendingPathComponent:@".assets"] error:nil];
+        XCTAssertEqual(assets.count,2);
+    } @finally {
+        [board releaseGlobally];
+        for (NSURL *url in cleanup) [NSFileManager.defaultManager removeItemAtURL:url error:nil];
+    }
+}
+
+- (void)test31PastedImageWithoutDocumentFolder
+{
+    MPPreferences.sharedInstance.pastedImageLocation = MPPastedImageLocationCache;
+    [self openMarkdown:@""];
+    MPEditorView *editor = [self.document valueForKey:@"editor"];
+    NSPasteboard *board = [NSPasteboard pasteboardWithUniqueName];
+    [board setData:[NSImage imageNamed:NSImageNameFolder].TIFFRepresentation forType:NSPasteboardTypeTIFF];
+    NSURL *file = nil;
+    @try {
+        XCTAssertTrue([editor pasteImageFromPasteboard:board]);
+        XCTAssertTrue([editor.string hasPrefix:@"![](file:///"]);
+        file = [NSURL URLWithString:[editor.string substringWithRange:NSMakeRange(4,editor.string.length-5)]];
+        XCTAssertEqualObjects(file.URLByDeletingLastPathComponent.lastPathComponent,@"PastedImages");
+        [self waitUntil:^BOOL{
+            return [self.document.html containsString:file.lastPathComponent] &&
+                [[self.document valueForKey:@"isPreviewReady"] boolValue];
+        }];
+        XCTAssertTrue([[self evaluate:@"document.images[0]?.naturalWidth > 0"] boolValue],
+                      @"%@",[self evaluate:@"document.images[0]?.outerHTML"]);
+        XCTAssertTrue([[self evaluate:@"document.images[0].src.startsWith('data:image/png;')"] boolValue]);
+        XCTAssertTrue([NSFileManager.defaultManager removeItemAtURL:file error:nil]);
+        NSString *link = editor.string;
+        self.document.markdown = [link stringByAppendingString:@"\n\nCache cleared"];
+        [self waitUntil:^BOOL{
+            return [self.document.html containsString:@"Cache cleared"] &&
+                [[self.document valueForKey:@"isPreviewReady"] boolValue] &&
+                [[self evaluate:@"document.body.innerText.includes('Cache cleared')"] boolValue];
+        }];
+        XCTAssertEqualObjects([self evaluate:@"document.images[0].src"],file.absoluteString);
+        XCTAssertTrue([editor.string hasPrefix:link]);
+        self.document.markdown = @"";
+        MPPreferences.sharedInstance.pastedImageLocation = MPPastedImageLocationAssets;
+        XCTAssertTrue([editor pasteImageFromPasteboard:board]);
+        XCTAssertTrue([editor.string hasPrefix:@"![](data:image/png;base64,"]);
+    } @finally {
+        [board releaseGlobally];
+        if (file) [NSFileManager.defaultManager removeItemAtURL:file error:nil];
+    }
+}
+
+- (void)test31AssetsFolderConflicts
+{
+    MPPreferences.sharedInstance.pastedImageLocation = MPPastedImageLocationAssets;
+    MPEditorView *editor = [[MPEditorView alloc] initWithFrame:NSMakeRect(0,0,300,300)];
+    NSFileManager *files = NSFileManager.defaultManager;
+    NSURL *assets = [self.directory URLByAppendingPathComponent:@".assets"];
+    NSData *existing = [@"preserve" dataUsingEncoding:NSUTF8StringEncoding];
+    NSError *error = nil;
+    XCTAssertTrue([existing writeToURL:assets atomically:YES]);
+    XCTAssertNil([editor savePastedPNG:existing inFolder:self.directory error:&error]);
+    XCTAssertNotNil(error);
+    XCTAssertEqualObjects([NSData dataWithContentsOfURL:assets],existing);
+    XCTAssertTrue([files removeItemAtURL:assets error:nil]);
+    XCTAssertTrue([files createSymbolicLinkAtURL:assets withDestinationURL:self.directory error:nil]);
+    error = nil;
+    XCTAssertNil([editor savePastedPNG:existing inFolder:self.directory error:&error]);
+    XCTAssertNotNil(error);
+    XCTAssertEqualObjects([files contentsOfDirectoryAtPath:self.directory.path error:nil],(@[@".assets"]));
+}
+
+- (void)test31OutlineAndTree
 {
     [self openMarkdown:@"# First\n\n```\n# Not a heading\n```\n\n## Second"];
     [self.document toggleNavigator:nil];
@@ -1427,6 +1539,20 @@
                           (@[@"Sub",@"A.MD",@"B.markdown"]));
     [self.document toggleNavigator:nil];
     XCTAssertNil([self.document valueForKey:@"navigator"]);
+    NSToolbar *toolbar = self.document.windowForSheet.toolbar;
+    NSToolbarItem *button = toolbar.items.firstObject;
+    XCTAssertEqualObjects(button.itemIdentifier,@"sidebar");
+    XCTAssertEqual(button.target,self.document);
+    XCTAssertNotNil(button.image);
+    XCTAssertTrue([NSApp sendAction:button.action to:button.target from:button]);
+    XCTAssertEqualObjects([self.document valueForKeyPath:@"navigator.visibleFolder"], self.directory);
+    XCTAssertTrue([NSApp sendAction:button.action to:button.target from:button]);
+    XCTAssertNil([self.document valueForKey:@"navigator"]);
+}
+
+- (void)test31ClosePreviewSearchClearsMatch
+{
+    [self openMarkdown:@"123\n1234\n222"];
     [self.document findInPreview:nil];
     MPPreviewSearch *search = [self.document valueForKey:@"searchBar"];
     XCTAssertNotNil(search.view.window);
@@ -1434,11 +1560,84 @@
     for (NSView *v in [(NSStackView *)search.view arrangedSubviews])
         if ([v isKindOfClass:NSSearchField.class]) field = (NSSearchField *)v;
     XCTAssertNotNil(field);
-    field.stringValue = @"Second";
+    field.stringValue = @"1";
     [search find:NO];
-    [self waitUntil:^BOOL{ return [[self evaluate:@"window.getSelection().toString()"] isEqual:@"Second"]; }];
+    [self waitUntil:^BOOL{ return [[self evaluate:@"window.getSelection().toString()"] isEqual:@"1"]; }];
+    NSString *cleared = @"window.getSelection().isCollapsed && !document.querySelector('style[data-macdown-find]')";
+    XCTAssertNotNil([self evaluate:@"document.querySelector('style[data-macdown-find]')?.textContent"]);
+    [search find:NO];
+    [self waitUntil:^BOOL{ return [[self evaluate:@"window.getSelection().getRangeAt(0).startOffset > 0"] boolValue]; }];
+    [search find:YES];
+    [self waitUntil:^BOOL{ return [[self evaluate:@"window.getSelection().getRangeAt(0).startOffset === 0"] boolValue]; }];
     [search hide];
     XCTAssertNil(search.view.window);
+    [self waitUntil:^BOOL{ return [[self evaluate:cleared] boolValue]; }];
+    [self.document findInPreview:nil];
+    field.stringValue = @"222";
+    [search find:YES];
+    [self waitUntil:^BOOL{ return [[self evaluate:@"window.getSelection().toString()"] isEqual:@"222"]; }];
+    field.stringValue = @"";
+    [search find:NO];
+    [self waitUntil:^BOOL{ return [[self evaluate:cleared] boolValue]; }];
+    field.stringValue = @"123";
+    [search find:NO];
+    XCTAssertTrue([field.delegate control:field textView:[NSTextView new] doCommandBySelector:@selector(cancelOperation:)]);
+    XCTAssertNil(search.view.window);
+    [self waitUntil:^BOOL{ return [[self evaluate:cleared] boolValue]; }];
+    [self.document findInPreview:nil];
+    field.stringValue = @"1234";
+    [search find:NO];
+    [self waitUntil:^BOOL{ return [[self evaluate:@"window.getSelection().toString()"] isEqual:@"1234"]; }];
+    [((NSStackView *)search.view).arrangedSubviews.lastObject performClick:nil];
+    XCTAssertNil(search.view.window);
+    [self waitUntil:^BOOL{ return [[self evaluate:cleared] boolValue]; }];
+}
+
+- (void)test31PreviewSearchLongDocument
+{
+    NSString *text = [@"A paragraph.\n\n" stringByPaddingToLength:7000 withString:@"A paragraph.\n\n" startingAtIndex:0];
+    [self openMarkdown:[text stringByAppendingString:@"\n\n文末 MacDown+"]];
+    [self.document findInPreview:nil];
+    MPPreviewSearch *search = [self.document valueForKey:@"searchBar"];
+    NSStackView *stack = (NSStackView *)search.view;
+    NSSearchField *field = (NSSearchField *)stack.arrangedSubviews[1];
+    field.stringValue = @"文末 macdown+";
+    [search find:NO];
+    [self waitUntil:^BOOL{
+        return [[self evaluate:@"window.getSelection().toString() === '文末 MacDown+' && window.scrollY > 0"] boolValue];
+    }];
+    field.stringValue = @"No \"match\" \\";
+    [search find:NO];
+    [self waitUntil:^BOOL{ return ((NSTextField *)stack.arrangedSubviews.firstObject).stringValue.length > 0; }];
+    XCTAssertTrue([[self evaluate:@"window.getSelection().isCollapsed"] boolValue]);
+    [search hide];
+}
+
+- (void)test31HelpAndContributingOpenInPreview
+{
+    [NSUserDefaults.standardUserDefaults setInteger:2 forKey:@"openLayout"];
+    [self openMarkdown:@"# Keep editing"];
+    NSDocumentController *controller = NSDocumentController.sharedDocumentController;
+    for (NSString *name in @[@"help", @"contribute"])
+    {
+        SEL action = NSSelectorFromString([name isEqual:@"help"] ? @"showHelp:" : @"showContributing:");
+        NSURL *url = [MPExampleDirectory() URLByAppendingPathComponent:[name stringByAppendingPathExtension:@"md"]];
+        XCTAssertTrue([NSApp sendAction:action to:NSApp.delegate from:nil]);
+        [self waitUntil:^BOOL{ return [controller documentForURL:url] != nil; }];
+        MPDocument *doc = (MPDocument *)[controller documentForURL:url];
+        @try {
+            [self waitUntil:^BOOL{ return doc.previewVisible && !doc.editorVisible && doc.html.length > 0; }];
+            [doc toggleEditorPane:nil];
+            XCTAssertTrue(doc.editorVisible);
+            XCTAssertTrue([NSApp sendAction:action to:NSApp.delegate from:nil]);
+            [self waitUntil:^BOOL{ return doc.previewVisible && !doc.editorVisible; }];
+            XCTAssertTrue(self.document.editorVisible);
+            XCTAssertFalse(self.document.previewVisible);
+            XCTAssertEqual([NSUserDefaults.standardUserDefaults integerForKey:@"openLayout"],2);
+        } @finally {
+            [doc close];
+        }
+    }
 }
 
 - (void)test31LayoutAndTabs

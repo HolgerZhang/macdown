@@ -152,3 +152,6 @@
 "Go to Line" = "跳转到行";
 "Go" = "跳转";
 "YAML front matter" = "YAML 页头";
+
+"Toggle Sidebar" = "切换侧边栏";
+"Show or hide the outline and file browser" = "显示或隐藏大纲与文件树";

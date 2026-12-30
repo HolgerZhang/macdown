@@ -100,6 +100,7 @@
     }
     XCTAssertNotNil(item);
     id controller = item.target;
+    XCTAssertEqual(controller, [(id)NSApp.delegate valueForKey:@"updaterController"]);
     XCTAssertEqualObjects(NSStringFromClass([controller class]), @"SPUStandardUpdaterController");
     id updater = [controller valueForKey:@"updater"];
     BOOL previous = self.preferences.updateIncludesPreReleases;

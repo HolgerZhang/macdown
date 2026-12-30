@@ -33,6 +33,9 @@ NSString *MPStylePathForName(NSString *name);
 NSString *MPThemePathForName(NSString *name);
 NSURL *MPHighlightingThemeURLForName(NSString *name);
 NSString *MPReadFileOfPath(NSString *path);
+NSURL *MPPastedImageCacheDirectory(void);
+NSString *MPPastedImageCachePrefix(void);
+NSString *MPEmbeddedPNG(NSData *png);
 
 NSURL *MPExampleDirectory(void);
 NSDictionary *MPGetDataMap(NSString *name);

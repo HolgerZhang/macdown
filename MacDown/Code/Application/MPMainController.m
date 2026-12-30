@@ -37,11 +37,18 @@ NS_INLINE void MPOpenBundledFile(NSString *resource, NSString *extension)
     NSDocumentController *c = [NSDocumentController sharedDocumentController];
     [c openDocumentWithContentsOfURL:target display:YES completionHandler:
      ^(NSDocument *document, BOOL wasOpen, NSError *error) {
-         if (!document || wasOpen || error)
+         if (error || ![document isKindOfClass:MPDocument.class])
              return;
-         NSRect frame = [NSScreen mainScreen].visibleFrame;
-         for (NSWindowController *wc in document.windowControllers)
-             [wc.window setFrame:frame display:YES];
+         if (!wasOpen)
+         {
+             NSRect frame = [NSScreen mainScreen].visibleFrame;
+             for (NSWindowController *wc in document.windowControllers)
+                 [wc.window setFrame:frame display:YES];
+         }
+         // Apply after the document's queued initial layout, including editor-only mode.
+         [NSOperationQueue.mainQueue addOperationWithBlock:^{
+             [(MPDocument *)document showPreviewOnly];
+         }];
      }];
 }
 
@@ -89,6 +96,7 @@ NS_INLINE void treat(void)
 
 
 @interface MPMainController () <SPUUpdaterDelegate>
+@property (strong) IBOutlet SPUStandardUpdaterController *updaterController;
 @property (readonly) NSWindowController *preferencesWindowController;
 @end
 
@@ -179,7 +187,8 @@ NS_INLINE void treat(void)
     {
         _preferencesWindowController = [MPSettings window:self.preferences
             terminal:[MPTerminalPreferencesViewController new]
-            directory:[NSURL fileURLWithPath:MPDataDirectory(nil) isDirectory:YES]];
+            directory:[NSURL fileURLWithPath:MPDataDirectory(nil) isDirectory:YES]
+            updater:self.updaterController];
     }
     return _preferencesWindowController;
 }

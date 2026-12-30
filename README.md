@@ -8,7 +8,7 @@ MacDown+ 是一款开源的 macOS Markdown 编辑器。左边写 Markdown，右�
 
 ## 用 MacDown+ 写作
 
-按 ⌘, 打开设置。外观可跟随系统，浅色、深色各有一套编辑器主题、预览样式和代码配色。按 ⌃⌘S 打开侧边栏，查看大纲或浏览文件夹。按 ⌘L 跳转到指定行，按 ⇧⌘F 搜索预览。更多快捷键、截图粘贴、自动刷新和设置迁移见[使用指南](MacDown/Resources/zh-Hans.lproj/help.md)。
+按 ⌘, 打开设置。外观可跟随系统，浅色、深色各有一套编辑器主题、预览样式和代码配色。点击工具栏的侧边栏按钮或按 ⌃⌘S，查看大纲或浏览文件夹。按 ⌘L 跳转到指定行，按 ⇧⌘F 搜索预览。更多快捷键、截图粘贴、自动刷新和设置迁移见[使用指南](MacDown/Resources/zh-Hans.lproj/help.md)。
 
 - **编辑和预览**　WKWebView 支持目录跳转、同步滚动与缩放。深色编辑器主题和预览 CSS 可单独选择。开启列表补全后，在 `- [x] 完成` 后按回车会新建一条未勾选的任务。
 - **代码、公式和图表**　任务复选框、数学公式、Mermaid 和 Graphviz 默认开启，可在 Markdown 和预览与导出设置中分别关闭。内置资源可以离线使用。可直接打开[图表示例](assets/demo.md)。
@@ -55,7 +55,7 @@ lipo -archs "$app/Contents/MacOS/MacDown+"
 
 “关于 MacDown+”与 `macdown --version` 使用同一组数字。以 `26.12.30-0d69 (1148)` 为例，`26.12.30` 是构建机的本地日期，`69` 是上游 `v0.8.0d71` 之后的提交数，`1148` 是 `git rev-list --count HEAD` 的结果。重复构建同一提交不会增加构建号。Sparkle 使用整数 `CFBundleVersion` 比较更新。变更历史或浅克隆可能改变结果。
 
-默认读取本仓库维护分支的[稳定版清单](Updates/stable.xml)。在通用设置中勾选包含预发行版本后使用[测试版清单](Updates/testing.xml)。单独创建 GitHub Release 不会改动这两份清单。[构建、签名和更新步骤](docs/modernization.zh-CN.md)介绍如何准备发行包。
+默认读取本仓库维护分支的[稳定版清单](Updates/stable.xml)。在“设置 → 更新”中开启“检查更新时包含测试版”后使用[测试版清单](Updates/testing.xml)。单独创建 GitHub Release 不会改动这两份清单。[构建、签名和更新步骤](docs/modernization.zh-CN.md)介绍如何准备发行包。
 
 ## 贡献与许可
 

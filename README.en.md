@@ -8,7 +8,7 @@ MacDown+ is an open source Markdown editor for macOS. Write on the left and see 
 
 ## Writing with MacDown+
 
-Press ⌘, for Settings. Appearance follows macOS with separate editor, preview and code themes for light and dark mode. Press ⌃⌘S for the outline or file tree, ⌘L to go to a line and ⇧⌘F to search the preview. The [user guide](MacDown/Resources/en.lproj/help.md) covers shortcuts, screenshots, reloading and settings transfer.
+Press ⌘, for Settings. Appearance follows macOS with separate editor, preview and code themes for light and dark mode. Click the sidebar button or press ⌃⌘S for the outline or file tree. Press ⌘L to go to a line and ⇧⌘F to search the preview. The [user guide](MacDown/Resources/en.lproj/help.md) covers shortcuts, screenshots, reloading and settings transfer.
 
 - **Editing and preview**　WKWebView supports outline links, synchronized scrolling and zoom. Choose a dark editor theme independently of the preview stylesheet. With list completion enabled, press Return after `- [x] Done` to create an unchecked task.
 - **Code, math and diagrams**　Task checkboxes, math, Mermaid and Graphviz are enabled by default. You can turn them off in Markdown and Preview & Export settings. The bundled libraries work offline. Open the [diagram examples](assets/demo.md) to try them.
@@ -55,7 +55,7 @@ lipo -archs "$app/Contents/MacOS/MacDown+"
 
 About MacDown+ and `macdown --version` use the same numbers. In `26.12.30-0d69 (1148)`, `26.12.30` is the local build date, `69` counts commits since upstream `v0.8.0d71` and `1148` is the output of `git rev-list --count HEAD`. Rebuilding the same commit keeps the same build number. Sparkle compares the integer `CFBundleVersion`. Rewriting history or using a shallow clone can change that number.
 
-The default [stable feed](Updates/stable.xml) lives on this fork’s maintenance branch. Enabling pre-releases in General settings selects the [testing feed](Updates/testing.xml). Publishing a GitHub release alone leaves the feeds unchanged. Follow the [build, signing and update steps](docs/modernization.en.md) to prepare a release.
+The default [stable feed](Updates/stable.xml) lives on this fork’s maintenance branch. Enabling pre-releases in Settings → Updates selects the [testing feed](Updates/testing.xml). Publishing a GitHub release alone leaves the feeds unchanged. Follow the [build, signing and update steps](docs/modernization.en.md) to prepare a release.
 
 ## Contributing and licensing
 

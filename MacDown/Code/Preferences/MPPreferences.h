@@ -11,6 +11,11 @@
 
 extern NSString * const MPDidDetectFreshInstallationNotification;
 
+typedef NS_ENUM(NSInteger, MPPastedImageLocation) {
+    MPPastedImageLocationDocument,
+    MPPastedImageLocationCache,
+    MPPastedImageLocationAssets,
+};
 
 @interface MPPreferences : PAPreferences
 
@@ -54,6 +59,7 @@ extern NSString * const MPDidDetectFreshInstallationNotification;
 @property (assign) BOOL editorScrollsPastEnd;
 @property (assign) BOOL editorEnsuresNewlineAtEndOfFile;
 @property (assign) NSInteger editorUnorderedListMarkerType;
+@property (assign) MPPastedImageLocation pastedImageLocation;
 
 @property (assign) BOOL previewZoomRelativeToBaseFontSize;
 

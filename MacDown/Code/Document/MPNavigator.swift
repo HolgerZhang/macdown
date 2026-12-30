@@ -53,6 +53,7 @@ public final class MPNavigator: NSObject, ObservableObject {
         showFiles = true
     }
     @objc public func outline() { showFiles = false }
+    @objc public var visibleFolder: URL? { showFiles ? folder : nil }
     @objc public static func documents(_ url: URL) -> [URL] { FileNode.scan(url).map(\.id) }
     fileprivate func choose() {
         let panel = NSOpenPanel()
@@ -160,24 +161,54 @@ public final class MPPreviewSearch: NSTitlebarAccessoryViewController, NSSearchF
         field.selectText(nil)
     }
     @objc public func hide() {
-        revision += 1
-        web?.find("", configuration: WKFindConfiguration(), completionHandler: { _ in })
+        clearMatch()
         web?.window?.makeFirstResponder(web)
         removeFromParent()
+    }
+    private func clearMatch() {
+        revision += 1
+        result.stringValue = ""
+        web?.evaluateJavaScript("""
+            {
+                const style = document.head.querySelector('style[data-macdown-find]');
+                if (style) {
+                    window.getSelection().removeAllRanges();
+                    style.remove();
+                }
+            }
+            """, in: nil, in: .defaultClient, completionHandler: nil)
     }
     @objc private func backward() { find(true) }
     @objc private func forward() { find(false) }
     @objc public func find(_ backwards: Bool) {
+        guard !field.stringValue.isEmpty else { return clearMatch() }
         revision += 1
         let id = revision
-        let config = WKFindConfiguration()
-        config.backwards = backwards
-        config.wraps = true
-        config.caseSensitive = false
-        web?.find(field.stringValue, configuration: config) { [weak self] match in
+        // WKWebView.find can leave its yellow overlay after the search bar closes.
+        // Use the page selection instead. Pass the query as data in an isolated world.
+        web?.callAsyncJavaScript("""
+            let style = document.head.querySelector('style[data-macdown-find]');
+            const selection = window.getSelection();
+            if (style && !selection.isCollapsed && selection.toString().toLowerCase() !== query.toLowerCase()) {
+                if (backwards) selection.collapseToEnd();
+                else selection.collapseToStart();
+            }
+            if (!window.find(query, false, backwards, true)) {
+                selection.removeAllRanges();
+                style?.remove();
+                return false;
+            }
+            if (!style) {
+                style = document.createElement('style');
+                style.dataset.macdownFind = '';
+                style.textContent = '::selection { background: #ffdf52 !important; color: black !important; }';
+                document.head.appendChild(style);
+            }
+            return true;
+            """, arguments: ["query": field.stringValue, "backwards": backwards], in: nil, in: .defaultClient
+        ) { [weak self] match in
             guard let self = self, self.revision == id else { return }
-            self.result.stringValue =
-                (match.matchFound || self.field.stringValue.isEmpty) ? "" : localized("Not found", "未找到")
+            self.result.stringValue = (try? match.get() as? Bool) == true ? "" : localized("Not found", "未找到")
         }
     }
     public func controlTextDidChange(_ obj: Notification) { find(false) }

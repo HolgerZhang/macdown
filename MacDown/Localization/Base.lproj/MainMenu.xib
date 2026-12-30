@@ -673,7 +673,11 @@ DQ
                 </menuItem>
             </items>
         </menu>
-        <customObject id="eq0-c4-vgQ" customClass="MPMainController"/>
+        <customObject id="eq0-c4-vgQ" customClass="MPMainController">
+            <connections>
+                <outlet property="updaterController" destination="Zfp-OK-9bN" id="BTv-0o-j25"/>
+            </connections>
+        </customObject>
         <customObject id="Zfp-OK-9bN" customClass="SPUStandardUpdaterController">
             <connections>
                 <outlet property="updaterDelegate" destination="eq0-c4-vgQ" id="UJV-6a-eCL"/>

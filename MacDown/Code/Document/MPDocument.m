@@ -182,6 +182,7 @@ typedef NS_ENUM(NSUInteger, MPWordCountType) {
 @property CGFloat zoom;
 @property (strong) MPNavigator *navigator;
 @property (weak) NSView *navigatorView;
+@property (copy) NSURL *lastNavigatorFolder;
 @property (weak) IBOutlet NSLayoutConstraint *navigationInset;
 @property (copy) NSArray<NSNumber *> *headingOffsets;
 @property (strong) MPPreviewSearch *searchBar;
@@ -433,8 +434,8 @@ typedef NS_ENUM(NSUInteger, MPWordCountType) {
         NSInteger layout = [defaults integerForKey:@"openLayout"];
         if (layout == 1 && (!self.previewVisible || !self.editorVisible))
             [self setSplitViewDividerLocation:0.5];
-        if ((layout == 2 && self.previewVisible) || (layout == 3 && self.editorVisible))
-            [self toggleSplitterCollapsingEditorPane:layout == 3];
+        if (layout == 2 && self.previewVisible) [self togglePreviewPane:nil];
+        if (layout == 3) [self showPreviewOnly];
         [self redrawDivider];
         [self reloadFromLoadedString];
     }];
@@ -1427,13 +1428,14 @@ typedef NS_ENUM(NSUInteger, MPWordCountType) {
     else [self.navigator outline];
 }
 
-- (void)toggleNavigator:(id)sender
+- (IBAction)toggleNavigator:(id)sender
 {
     if (!self.navigator)
     {
-        [self showNavigatorForFolder:nil];
+        [self showNavigatorForFolder:self.lastNavigatorFolder];
         return;
     }
+    self.lastNavigatorFolder = self.navigator.visibleFolder;
     [self.navigatorView removeFromSuperview];
     self.navigator = nil;
     self.navigationInset.constant = 0;
@@ -1689,6 +1691,11 @@ typedef NS_ENUM(NSUInteger, MPWordCountType) {
 - (IBAction)toggleEditorPane:(id)sender
 {
     [self toggleSplitterCollapsingEditorPane:YES];
+}
+
+- (void)showPreviewOnly
+{
+    if (self.editorVisible) [self toggleEditorPane:nil];
 }
 
 - (IBAction)render:(id)sender

@@ -153,6 +153,25 @@ NSString *MPReadFileOfPath(NSString *path)
     return s;
 }
 
+NSURL *MPPastedImageCacheDirectory(void)
+{
+    NSURL *cache = [NSFileManager.defaultManager URLsForDirectory:NSCachesDirectory inDomains:NSUserDomainMask].firstObject;
+    return [[cache URLByAppendingPathComponent:NSBundle.mainBundle.bundleIdentifier isDirectory:YES]
+        URLByAppendingPathComponent:@"PastedImages" isDirectory:YES];
+}
+
+NSString *MPPastedImageCachePrefix(void)
+{
+    NSString *url = MPPastedImageCacheDirectory().absoluteString;
+    return [[url stringByReplacingOccurrencesOfString:@"(" withString:@"%28"]
+            stringByReplacingOccurrencesOfString:@")" withString:@"%29"];
+}
+
+NSString *MPEmbeddedPNG(NSData *png)
+{
+    return [@"data:image/png;base64," stringByAppendingString:[png base64EncodedStringWithOptions:0]];
+}
+
 // 使用独立目录保存当前进程的可编辑示例，避免覆盖临时目录下的同名文件。
 NSURL *MPExampleDirectory(void)
 {

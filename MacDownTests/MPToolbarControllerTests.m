@@ -13,7 +13,7 @@
     MPToolbarController *controller = [MPToolbarController new];
     NSString *space = NSToolbarFlexibleSpaceItemIdentifier;
     NSArray *expected = @[
-        @"indent-group", @"text-formatting-group", @"heading-group", space,
+        @"sidebar", @"indent-group", @"text-formatting-group", @"heading-group", space,
         @"list-group", space, @"blockquote", @"code", space, @"link",
         @"image", space, @"copy-html", space, @"layout"
     ];
