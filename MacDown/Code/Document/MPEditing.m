@@ -36,7 +36,9 @@
         NSForegroundColorAttributeName:[ink colorWithAlphaComponent:0.65]
     };
     [(editor.backgroundColor.alphaComponent ? editor.backgroundColor : NSColor.textBackgroundColor) setFill];
-    NSRectFill(dirty);
+    // AppKit may invalidate the entire scroll view when the ruler is tiled.
+    // Keep the ruler background inside the gutter even when views do not clip.
+    NSRectFill(NSIntersectionRect(dirty, self.bounds));
     [lines enumerateIndexesInRange:NSMakeRange(first,NSMaxRange(chars)-first+1) options:0
         usingBlock:^(NSUInteger index, BOOL *stop) {
             NSRect rect = layout.extraLineFragmentRect;

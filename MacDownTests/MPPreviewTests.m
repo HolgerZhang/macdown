@@ -1361,6 +1361,30 @@
     }
 }
 
+- (void)testLineRulerDoesNotPaintOverEditor
+{
+    [self openMarkdown:@"# Heading\nBody"];
+    [NSUserDefaults.standardUserDefaults setBool:YES forKey:@"editorLineNumbers"];
+    MPEditorView *editor = [self.document valueForKey:@"editor"];
+    [editor updateMarkers];
+    [editor.enclosingScrollView layoutSubtreeIfNeeded];
+    NSRulerView *ruler = editor.enclosingScrollView.verticalRulerView;
+    XCTAssertGreaterThan(NSWidth(ruler.bounds), 0);
+    NSBitmapImageRep *bitmap = [[NSBitmapImageRep alloc]
+        initWithBitmapDataPlanes:NULL pixelsWide:200 pixelsHigh:64
+        bitsPerSample:8 samplesPerPixel:4 hasAlpha:YES isPlanar:NO
+        colorSpaceName:NSDeviceRGBColorSpace bytesPerRow:0 bitsPerPixel:0];
+    [NSGraphicsContext saveGraphicsState];
+    NSGraphicsContext.currentContext = [NSGraphicsContext graphicsContextWithBitmapImageRep:bitmap];
+    // During a full redraw the dirty rect can include text beyond the ruler.
+    NSRect dirty = NSMakeRect(0, 0, 200, 64);
+    NSRectFillUsingOperation(dirty, NSCompositingOperationClear);
+    [ruler drawHashMarksAndLabelsInRect:dirty];
+    [NSGraphicsContext restoreGraphicsState];
+    XCTAssertGreaterThan([bitmap colorAtX:4 y:32].alphaComponent, 0);
+    XCTAssertEqual([bitmap colorAtX:150 y:32].alphaComponent, 0);
+}
+
 - (void)test31LineNumbersMarkersAndZoom
 {
     [self openMarkdown:@"一😀\r\n\tTwo\nThree\n"];
