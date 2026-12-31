@@ -5,12 +5,12 @@
     <link>https://github.com/HolgerZhang/macdown/releases</link>
     <description>HolgerZhang/macdown (stable)</description>
     <item>
-      <title>MacDown+ 26.12.31-0d80</title>
+      <title>MacDown+ 26.12.31-0d83</title>
       <link>https://github.com/HolgerZhang/macdown/releases/tag/v26.12.31</link>
       <sparkle:minimumSystemVersion>12.0</sparkle:minimumSystemVersion>
       <enclosure url="https://github.com/HolgerZhang/macdown/releases/download/v26.12.31/MacDownPlus-26.12.31-universal.zip"
-                 sparkle:version="1159" sparkle:shortVersionString="26.12.31-0d80"
-                 sparkle:edSignature="6JBSt4vwV4eCoR6awxWxm208Ympxc1V7iWT4hX+SYXBn1hxqiF1BBXBDS8hfuRCoBjsAlnPeVmTIfD65G9tlCw==" length="11680629" type="application/octet-stream" />
+                 sparkle:version="1162" sparkle:shortVersionString="26.12.31-0d83"
+                 sparkle:edSignature="2szgkxZxMnj+bfuD60dvJflBIU88d2MRTMEa0UTi8UbIP5Vf8vML9WOIxPWPKa+KqgWGWkmLR6WkOtoxgPUrBA==" length="11677917" type="application/octet-stream" />
     </item>
   </channel>
 </rss>
