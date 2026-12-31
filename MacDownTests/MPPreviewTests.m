@@ -1541,12 +1541,96 @@
     XCTAssertEqualObjects([files contentsOfDirectoryAtPath:self.directory.path error:nil],(@[@".assets"]));
 }
 
+- (void)testSidebarLayoutAndScrollPosition
+{
+    NSString *text = [@"# Heading\n\nA paragraph.\n\n" stringByPaddingToLength:2500
+        withString:@"A short line.\n\n" startingAtIndex:0];
+    [self openMarkdown:text];
+    NSWindow *window = self.document.windowForSheet;
+    [window setFrameAutosaveName:@""];
+    [window setFrame:NSMakeRect(60, 80, 1040, 522) display:YES];
+    window.toolbar.visible = YES;
+    [window orderBack:nil];
+    NSSplitViewController *container = (id)window.contentViewController;
+    NSSplitViewItem *sidebar = container.splitViewItems.firstObject;
+    MPDocumentSplitView *split = [self.document valueForKey:@"splitView"];
+    MPEditorView *editor = [self.document valueForKey:@"editor"];
+    NSClipView *clip = editor.enclosingScrollView.contentView;
+    NSToolbarItem *toggle = window.toolbar.items[1];
+    NSMenuItem *menuItem = nil;
+    for (NSMenuItem *root in NSApp.mainMenu.itemArray)
+        for (NSMenuItem *item in root.submenu.itemArray)
+            if (item.action == @selector(toggleSidebar:)) menuItem = item;
+    XCTAssertNotNil(menuItem);
+    XCTAssertEqualObjects(menuItem.keyEquivalent, @"s");
+    XCTAssertEqual(menuItem.keyEquivalentModifierMask, NSEventModifierFlagControl | NSEventModifierFlagCommand);
+
+    void (^checkLayout)(BOOL) = ^(BOOL collapsed){
+        [self waitUntil:^BOOL{
+            if (sidebar.collapsed != collapsed || split.inLiveResize) return NO;
+            CGFloat width = collapsed ? 0 : NSWidth(sidebar.viewController.view.frame);
+            return fabs(NSWidth(split.frame) + width - NSWidth(window.contentView.bounds)) <= 1;
+        }];
+        [window.contentView layoutSubtreeIfNeeded];
+        NSRect body = [split convertRect:split.bounds toView:nil];
+        XCTAssertEqualWithAccuracy(NSMaxY(body), NSMaxY(window.contentLayoutRect), 1);
+        XCTAssertEqualWithAccuracy(NSMaxX(body), NSWidth(window.contentView.bounds), 1);
+        CGFloat sidebarWidth = sidebar.collapsed ? 0 : NSWidth(sidebar.viewController.view.frame);
+        XCTAssertEqualWithAccuracy(NSMinX(body), sidebarWidth, 1);
+    };
+    checkLayout(YES);
+    // Keep the insertion point offscreen so a resize would normally scroll to it.
+    editor.selectedRange = NSMakeRange(text.length, 0);
+    [clip scrollToPoint:NSZeroPoint];
+    XCTAssertTrue([NSApp sendAction:toggle.action to:toggle.target from:toggle]);
+    checkLayout(NO);
+    XCTAssertEqualWithAccuracy(NSMinY(clip.bounds), 0, 1);
+    XCTAssertEqualWithAccuracy([[self evaluate:@"window.scrollY"] doubleValue], 0, 1);
+    XCTAssertEqualWithAccuracy(NSHeight(sidebar.viewController.view.frame), NSHeight(window.contentView.bounds), 1);
+    [clip scrollToPoint:NSMakePoint(0, 180)];
+    [container.splitView setPosition:285 ofDividerAtIndex:0];
+    checkLayout(NO);
+    XCTAssertEqualWithAccuracy(NSWidth(sidebar.viewController.view.frame), 285, 1);
+    XCTAssertEqualWithAccuracy(NSMinY(clip.bounds), 180, 1);
+
+    // The test window runs in the background. Start at its own first responder.
+    XCTAssertTrue([window.firstResponder tryToPerform:menuItem.action with:menuItem]);
+    checkLayout(YES);
+    XCTAssertEqualWithAccuracy(NSMinY(clip.bounds), 180, 1);
+    XCTAssertEqual(editor.selectedRange.location, text.length);
+
+    [self.document showPreviewOnly];
+    [window makeFirstResponder:self.preview];
+    XCTAssertTrue([NSApp sendAction:toggle.action to:toggle.target from:toggle]);
+    checkLayout(NO);
+    XCTAssertEqualWithAccuracy(NSWidth(sidebar.viewController.view.frame), 285, 1);
+    XCTAssertFalse(self.document.editorVisible);
+    XCTAssertTrue(self.document.previewVisible);
+    [self.document toggleEditorPane:nil];
+    XCTAssertTrue(self.document.editorVisible);
+    window.toolbar.visible = NO;
+    checkLayout(NO);
+    window.toolbar.visible = YES;
+    [self.document findInPreview:nil];
+    checkLayout(NO);
+    [(MPPreviewSearch *)[self.document valueForKey:@"searchBar"] hide];
+    checkLayout(NO);
+}
+
 - (void)test31OutlineAndTree
 {
     [self openMarkdown:@"# First\n\n```\n# Not a heading\n```\n\n## Second"];
-    [self.document toggleNavigator:nil];
-    [self.document.windowForSheet.contentView layoutSubtreeIfNeeded];
-    NSView *pane = [self.document valueForKey:@"navigatorView"];
+    NSWindow *window = self.document.windowForSheet;
+    [window setFrameAutosaveName:@""];
+    [window setFrame:NSMakeRect(60, 80, 1280, 620) display:YES];
+    [window orderBack:nil];
+    NSSplitViewController *container = (NSSplitViewController *)window.contentViewController;
+    NSSplitViewItem *sidebar = container.splitViewItems.firstObject;
+    XCTAssertTrue(sidebar.collapsed);
+    XCTAssertEqual(sidebar.behavior, NSSplitViewItemBehaviorSidebar);
+    [self.document showNavigatorForFolder:nil];
+    [window.contentView layoutSubtreeIfNeeded];
+    NSView *pane = sidebar.viewController.view;
     XCTAssertGreaterThan(pane.frame.size.width,180);
     [self waitUntil:^BOOL{ return [[self.document valueForKey:@"headingOffsets"] count] == 2; }];
     [self.document jumpToHeading:1];
@@ -1561,17 +1645,17 @@
     [self.document showNavigatorForFolder:self.directory];
     XCTAssertEqualObjects([[MPNavigator documents:self.directory] valueForKey:@"lastPathComponent"],
                           (@[@"Sub",@"A.MD",@"B.markdown"]));
-    [self.document toggleNavigator:nil];
-    XCTAssertNil([self.document valueForKey:@"navigator"]);
-    NSToolbar *toolbar = self.document.windowForSheet.toolbar;
-    NSToolbarItem *button = toolbar.items.firstObject;
-    XCTAssertEqualObjects(button.itemIdentifier,@"sidebar");
-    XCTAssertEqual(button.target,self.document);
-    XCTAssertNotNil(button.image);
+    sidebar.collapsed = YES;
+    NSToolbar *toolbar = window.toolbar;
+    NSToolbarItem *button = toolbar.items[1];
+    XCTAssertEqualObjects(button.itemIdentifier, NSToolbarToggleSidebarItemIdentifier);
+    XCTAssertEqualObjects(toolbar.items[2].itemIdentifier, NSToolbarSidebarTrackingSeparatorItemIdentifier);
+    XCTAssertEqual(button.action, @selector(toggleSidebar:));
     XCTAssertTrue([NSApp sendAction:button.action to:button.target from:button]);
+    [self waitUntil:^BOOL{ return !sidebar.collapsed; }];
     XCTAssertEqualObjects([self.document valueForKeyPath:@"navigator.visibleFolder"], self.directory);
     XCTAssertTrue([NSApp sendAction:button.action to:button.target from:button]);
-    XCTAssertNil([self.document valueForKey:@"navigator"]);
+    [self waitUntil:^BOOL{ return sidebar.collapsed; }];
 }
 
 - (void)test31ClosePreviewSearchClearsMatch
@@ -1651,7 +1735,13 @@
         MPDocument *doc = (MPDocument *)[controller documentForURL:url];
         @try {
             [self waitUntil:^BOOL{ return doc.previewVisible && !doc.editorVisible && doc.html.length > 0; }];
-            [doc toggleEditorPane:nil];
+            NSMenuToolbarItem *layout = (NSMenuToolbarItem *)doc.windowForSheet.toolbar.items.lastObject;
+            [layout.menu update];
+            NSMenuItem *restore = layout.menu.itemArray.firstObject;
+            XCTAssertEqualObjects(restore.title, NSLocalizedString(@"Restore Editor Pane", @""));
+            XCTAssertFalse(restore.hidden);
+            XCTAssertTrue(restore.enabled);
+            [layout.menu performActionForItemAtIndex:0];
             XCTAssertTrue(doc.editorVisible);
             XCTAssertTrue([NSApp sendAction:action to:NSApp.delegate from:nil]);
             [self waitUntil:^BOOL{ return doc.previewVisible && !doc.editorVisible; }];

@@ -181,9 +181,7 @@ typedef NS_ENUM(NSUInteger, MPWordCountType) {
 @property BOOL scriptDark;
 @property CGFloat zoom;
 @property (strong) MPNavigator *navigator;
-@property (weak) NSView *navigatorView;
-@property (copy) NSURL *lastNavigatorFolder;
-@property (weak) IBOutlet NSLayoutConstraint *navigationInset;
+@property (weak) NSSplitViewItem *sidebar;
 @property (copy) NSArray<NSNumber *> *headingOffsets;
 @property (strong) MPPreviewSearch *searchBar;
 @property (strong) NSMutableArray<dispatch_block_t> *pendingHTML;
@@ -263,7 +261,7 @@ typedef NS_ENUM(NSUInteger, MPWordCountType) {
 {
     if (self.preferences.markdownManualRender)
         return NO;
-    return (self.previewVisible || self.navigator || self.preferences.editorShowWordCount);
+    return (self.previewVisible || (self.sidebar && !self.sidebar.collapsed) || self.preferences.editorShowWordCount);
 }
 
 - (void)setTotalWords:(NSUInteger)value
@@ -385,6 +383,7 @@ typedef NS_ENUM(NSUInteger, MPWordCountType) {
     preview.navigationDelegate = self;
     [self.splitView replaceSubview:placeholder with:preview];
     self.preview = preview;
+    [self setupSidebarInWindow:controller.window];
 
     NSNotificationCenter *center = [NSNotificationCenter defaultCenter];
     [center addObserver:self selector:@selector(scheduleExternalReload:)
@@ -464,6 +463,7 @@ typedef NS_ENUM(NSUInteger, MPWordCountType) {
         [NSObject cancelPreviousPerformRequestsWithTarget:self];
         if (self.searchBar.view.window) [self.searchBar hide];
         self.searchBar = nil;
+        [self.sidebar removeObserver:self forKeyPath:@"collapsed"];
         self.navigator = nil;
         [NSApp removeObserver:self forKeyPath:@"effectiveAppearance"];
         [self.highlighter deactivate];
@@ -716,11 +716,9 @@ typedef NS_ENUM(NSUInteger, MPWordCountType) {
 {
     BOOL result = [super validateUserInterfaceItem:item];
     SEL action = item.action;
-    if (action == @selector(toggleLineNumbers:) || action == @selector(toggleInvisibles:) ||
-        action == @selector(toggleNavigator:))
+    if (action == @selector(toggleLineNumbers:) || action == @selector(toggleInvisibles:))
     {
-        BOOL checked = action == @selector(toggleNavigator:) ? self.navigator != nil :
-            [NSUserDefaults.standardUserDefaults boolForKey:
+        BOOL checked = [NSUserDefaults.standardUserDefaults boolForKey:
                 action == @selector(toggleLineNumbers:) ? @"editorLineNumbers" : @"showInvisibles"];
         if ([(id)item isKindOfClass:NSMenuItem.class])
             ((NSMenuItem *)item).state = checked ? NSControlStateValueOn : NSControlStateValueOff;
@@ -1263,6 +1261,15 @@ typedef NS_ENUM(NSUInteger, MPWordCountType) {
 - (void)observeValueForKeyPath:(NSString *)keyPath ofObject:(id)object
                         change:(NSDictionary *)change context:(void *)context
 {
+    if (object == self.sidebar)
+    {
+        if (!self.sidebar.collapsed)
+        {
+            if (self.renderer.hasCurrentHTML) [self updateOutline];
+            else [self.renderer parseAndRenderNow];
+        }
+        return;
+    }
     if (object == NSApp)
     {
         if (self.needsToUnregister && MPThemes.followsPalette)
@@ -1369,7 +1376,7 @@ typedef NS_ENUM(NSUInteger, MPWordCountType) {
 
 - (void)updateOutline
 {
-    if (!self.navigator || !self.isPreviewReady || !self.renderer.hasCurrentHTML) return;
+    if (!self.navigator || self.sidebar.collapsed || !self.isPreviewReady || !self.renderer.hasCurrentHTML) return;
     WKNavigation *navigation = self.previewNavigation;
     NSString *js = @"Array.from(document.querySelectorAll('h1,h2,h3,h4,h5,h6'),"
         @"e=>({title:e.textContent.trim(),level:Number(e.tagName[1])}))";
@@ -1394,52 +1401,48 @@ typedef NS_ENUM(NSUInteger, MPWordCountType) {
     }];
 }
 
-- (void)showNavigatorForFolder:(NSURL *)folder
+- (void)setupSidebarInWindow:(NSWindow *)window
 {
-    if (!self.navigator)
-    {
-        __weak typeof(self) weakSelf = self;
-        self.navigator = [[MPNavigator alloc] initWithJump:^(NSInteger index) {
-            [weakSelf jumpToHeading:index];
-        } open:^(NSURL *url, NSURL *root) {
-            [NSDocumentController.sharedDocumentController openDocumentWithContentsOfURL:url display:YES
-                completionHandler:^(NSDocument *document, BOOL wasOpen, NSError *error) {
-                    if (error) [NSApp presentError:error];
-                    else if ([document isKindOfClass:MPDocument.class])
-                        [(MPDocument *)document showNavigatorForFolder:root];
-                }];
-        }];
-        NSView *view = [self.navigator makeView];
-        NSView *parent = self.splitView.superview;
-        view.translatesAutoresizingMaskIntoConstraints = NO;
-        [parent addSubview:view];
-        self.navigatorView = view;
-        self.navigationInset.constant = 222;
-        [NSLayoutConstraint activateConstraints:@[
-            [view.leadingAnchor constraintEqualToAnchor:parent.leadingAnchor],
-            [view.trailingAnchor constraintEqualToAnchor:self.splitView.leadingAnchor],
-            [view.topAnchor constraintEqualToAnchor:parent.topAnchor],
-            [view.bottomAnchor constraintEqualToAnchor:parent.bottomAnchor]
-        ]];
-        if (self.renderer.hasCurrentHTML) [self updateOutline];
-        else [self.renderer parseAndRenderNow];
-    }
-    if (folder) [self.navigator setRoot:folder];
-    else [self.navigator outline];
+    __weak typeof(self) weakSelf = self;
+    self.navigator = [[MPNavigator alloc] initWithJump:^(NSInteger index) {
+        [weakSelf jumpToHeading:index];
+    } open:^(NSURL *url, NSURL *root) {
+        [NSDocumentController.sharedDocumentController openDocumentWithContentsOfURL:url display:YES
+            completionHandler:^(NSDocument *document, BOOL wasOpen, NSError *error) {
+                if (error) [NSApp presentError:error];
+                else if ([document isKindOfClass:MPDocument.class])
+                    [(MPDocument *)document showNavigatorForFolder:root];
+            }];
+    }];
+
+    // Keep the editor/preview split independent of the system sidebar divider.
+    NSViewController *content = [NSViewController new];
+    NSRect frame = window.frame;
+    NSView *documentView = window.contentView;
+    window.contentView = nil;
+    content.view = documentView;
+    window.styleMask |= NSWindowStyleMaskFullSizeContentView;
+    NSSplitViewController *container = [NSSplitViewController new];
+    container.splitView.vertical = YES;
+    NSSplitViewItem *sidebar = [NSSplitViewItem sidebarWithViewController:
+        [self.navigator makeViewController]];
+    sidebar.minimumThickness = 210;
+    sidebar.collapsed = YES;
+    [container addSplitViewItem:sidebar];
+    [container addSplitViewItem:[NSSplitViewItem splitViewItemWithViewController:content]];
+    window.contentViewController = container;
+    [window setFrame:frame display:NO];
+    // Moving the text view out of the nib's window clears its registered drag types.
+    [self.editor updateDragTypeRegistration];
+    self.sidebar = sidebar;
+    [sidebar addObserver:self forKeyPath:@"collapsed" options:0 context:NULL];
 }
 
-- (IBAction)toggleNavigator:(id)sender
+- (void)showNavigatorForFolder:(NSURL *)folder
 {
-    if (!self.navigator)
-    {
-        [self showNavigatorForFolder:self.lastNavigatorFolder];
-        return;
-    }
-    self.lastNavigatorFolder = self.navigator.visibleFolder;
-    [self.navigatorView removeFromSuperview];
-    self.navigator = nil;
-    self.navigationInset.constant = 0;
-    self.headingOffsets = nil;
+    if (folder) [self.navigator setRoot:folder];
+    else [self.navigator outline];
+    self.sidebar.collapsed = NO;
 }
 
 

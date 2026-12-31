@@ -43,8 +43,8 @@ public final class MPNavigator: NSObject, ObservableObject {
         self.jump = jump
         self.open = open
     }
-    @objc public func makeView() -> NSView {
-        NSHostingView(rootView: NavigationPane(model: self))
+    @objc public func makeViewController() -> NSViewController {
+        NSHostingController(rootView: NavigationPane(model: self))
     }
     @objc public func update(_ rows: [[String: Any]]) { headings = rows }
     @objc public func setRoot(_ url: URL) {
@@ -111,7 +111,7 @@ private struct NavigationPane: View {
                 Text(localized("No headings", "暂无标题")).foregroundStyle(.secondary).padding()
                 Spacer()
             } else {
-                List(model.headings.indices, id: \.self) { index in
+                List(model.headings.indices, id: \.self, selection: $selection) { index in
                     let row = model.headings[index]
                     let level = row["level"] as? Int ?? 1
                     Button {
@@ -121,12 +121,11 @@ private struct NavigationPane: View {
                         Text(row["title"] as? String ?? "").fontWeight(level < 3 ? .medium : .regular)
                             .lineLimit(2).padding(.leading, CGFloat(max(level - 1, 0)) * 10)
                             .padding(.vertical, 4).frame(maxWidth: .infinity, alignment: .leading)
-                            .contentShape(Rectangle()).foregroundColor(
-                                selection == index ? .accentColor : .primary)
+                            .contentShape(Rectangle())
                     }.buttonStyle(.plain)
                 }.listStyle(.sidebar)
             }
-        }.frame(maxWidth: .infinity, maxHeight: .infinity).background(.regularMaterial)
+        }.frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 

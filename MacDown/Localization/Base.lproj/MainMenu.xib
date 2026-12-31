@@ -408,7 +408,7 @@
                             <menuItem title="Sidebar" keyEquivalent="s" id="mDp-Nv-01A">
                                 <modifierMask key="keyEquivalentModifierMask" control="YES" command="YES"/>
                                 <connections>
-                                    <action selector="toggleNavigator:" target="-1" id="mDp-Nv-01B"/>
+                                    <action selector="toggleSidebar:" target="-1" id="mDp-Nv-01B"/>
                                 </connections>
                             </menuItem>
                             <menuItem title="Line Numbers" id="mDp-Nv-02A">

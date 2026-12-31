@@ -13,7 +13,8 @@
     MPToolbarController *controller = [MPToolbarController new];
     NSString *space = NSToolbarFlexibleSpaceItemIdentifier;
     NSArray *expected = @[
-        @"sidebar", @"indent-group", @"text-formatting-group", @"heading-group", space,
+        space, NSToolbarToggleSidebarItemIdentifier, NSToolbarSidebarTrackingSeparatorItemIdentifier,
+        @"indent-group", @"text-formatting-group", @"heading-group", space,
         @"list-group", space, @"blockquote", @"code", space, @"link",
         @"image", space, @"copy-html", space, @"layout"
     ];
@@ -137,6 +138,10 @@
     {
         NSToolbarItem *item = [toolbar.delegate toolbar:toolbar
             itemForItemIdentifier:identifier willBeInsertedIntoToolbar:NO];
+        if ([identifier isEqual:NSToolbarToggleSidebarItemIdentifier] ||
+            [identifier isEqual:NSToolbarSidebarTrackingSeparatorItemIdentifier])
+            continue;
+        XCTAssertNotNil(item);
         XCTAssertNil(item.view);
         if ([item isKindOfClass:NSMenuToolbarItem.class])
             continue;

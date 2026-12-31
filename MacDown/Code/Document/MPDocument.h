@@ -20,7 +20,6 @@
 @property (nonatomic, readonly) NSString *html;
 
 - (void)showNavigatorForFolder:(NSURL *)folder;
-- (IBAction)toggleNavigator:(id)sender;
 - (void)showPreviewOnly;
 
 @end

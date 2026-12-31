@@ -361,6 +361,24 @@ static NSString *MPDroppedImageReference(NSURL *url, NSURL *folder)
     }
 }
 
+// NSTextView can recenter an offscreen caret when changing the sidebar width
+// or finishing its animation. Keep the current reading position in both cases.
+- (void)preserveScrollPositionDuringResize:(void (^)(void))resize
+{
+    NSClipView *clip = self.enclosingScrollView.contentView;
+    NSPoint origin = clip.bounds.origin;
+    resize();
+    NSRect bounds = clip.bounds;
+    if (NSEqualPoints(bounds.origin, origin)) return;
+    bounds.origin = origin;
+    [clip scrollToPoint:[clip constrainBoundsRect:bounds].origin];
+}
+
+- (void)viewDidEndLiveResize
+{
+    [self preserveScrollPositionDuringResize:^{ [super viewDidEndLiveResize]; }];
+}
+
 - (void)setFrameSize:(NSSize)newSize
 {
     BOOL widthChanged = newSize.width != NSWidth(self.frame);
@@ -372,7 +390,10 @@ static NSString *MPDroppedImageReference(NSURL *url, NSURL *folder)
         // AppKit 也会用当前 frame 再次安排布局。留白只加在正文高度上。
         newSize.height = MAX(newSize.height, ceil(contentHeight + MAX(0, offset)));
     }
-    [super setFrameSize:newSize];
+    if (widthChanged)
+        [self preserveScrollPositionDuringResize:^{ [super setFrameSize:newSize]; }];
+    else
+        [super setFrameSize:newSize];
     if (widthChanged && self.scrollsPastEnd)
         [self updateContentGeometry];
 }

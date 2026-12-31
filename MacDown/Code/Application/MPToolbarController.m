@@ -29,12 +29,6 @@
 
 - (void)setupToolbarItems
 {
-    NSToolbarItem *sidebar = [self toolbarItemWithIdentifier:@"sidebar"
-        label:NSLocalizedString(@"Toggle Sidebar", @"")
-        icon:@"sidebar.left" action:@selector(toggleNavigator:)];
-    sidebar.toolTip = NSLocalizedString(@"Show or hide the outline and file browser", @"");
-    sidebar.visibilityPriority = NSToolbarItemVisibilityPriorityHigh;
-
     NSMenuToolbarItem *layout = [[NSMenuToolbarItem alloc] initWithItemIdentifier:@"layout"];
     layout.label = NSLocalizedString(@"Layout", @"Layout toolbar button");
     layout.paletteLabel = layout.label;
@@ -51,7 +45,6 @@
     layout.menu = menu;
 
     toolbarItems = @[
-        sidebar,
         [self toolbarItemGroupWithIdentifier:@"indent-group" label:NSLocalizedString(@"Shift Left/Right", @"") items:@[
             [self toolbarItemWithIdentifier:@"shift-left" label:NSLocalizedString(@"Shift Left", @"Shift text to the left toolbar button") icon:@"decrease.indent" action:@selector(unindent:)],
             [self toolbarItemWithIdentifier:@"shift-right" label:NSLocalizedString(@"Shift Right", @"Shift text to the right toolbar button") icon:@"increase.indent" action:@selector(indent:)]
@@ -90,10 +83,10 @@
 #pragma mark - NSToolbarDelegate
 - (NSArray<NSString *> *)toolbarDefaultItemIdentifiers:(NSToolbar *)toolbar
 {
-    NSMutableArray *identifiers = [NSMutableArray new];
+    NSMutableArray *identifiers = [NSMutableArray arrayWithObject:NSToolbarFlexibleSpaceItemIdentifier];
     NSArray *spaceAfter = @[@"heading-group", @"list-group", @"code",
                             @"image", @"copy-html"];
-    for (NSString *identifier in toolbarItemIdentifiers)
+    for (NSString *identifier in [self toolbarAllowedItemIdentifiers:toolbar])
     {
         if ([identifier isEqualToString:@"comment"]
             || [identifier isEqualToString:@"highlight"]
@@ -109,7 +102,8 @@
 
 - (NSArray<NSString *> *)toolbarAllowedItemIdentifiers:(NSToolbar *)toolbar
 {
-    return toolbarItemIdentifiers;
+    return [@[NSToolbarToggleSidebarItemIdentifier, NSToolbarSidebarTrackingSeparatorItemIdentifier]
+        arrayByAddingObjectsFromArray:toolbarItemIdentifiers];
 }
 
 - (NSToolbarItem *)toolbar:(NSToolbar *)toolbar

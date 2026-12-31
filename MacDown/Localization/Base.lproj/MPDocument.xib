@@ -14,7 +14,6 @@
                 <outlet property="editorContainer" destination="WJx-Xb-9af" id="9qh-OF-9px"/>
                 <outlet property="editorPaddingBottom" destination="iWt-0N-ePd" id="wxP-ap-5qc"/>
                 <outlet property="previewPlaceholder" destination="XJO-AS-uPd" id="0ZO-ec-vWJ"/>
-                <outlet property="navigationInset" destination="v5d-2R-0o7" id="nAv-Wd-Tth"/>
                 <outlet property="splitView" destination="0kv-p9-H4b" id="1EO-mS-VKN"/>
                 <outlet property="toolbar" destination="owf-WR-5UO" id="UvE-4c-Uho"/>
                 <outlet property="toolbarController" destination="3i0-CY-DlB" id="HXv-vH-M0h"/>
@@ -445,8 +444,9 @@
                     <constraint firstAttribute="bottom" secondItem="0kv-p9-H4b" secondAttribute="bottom" id="R6Z-AL-9KK"/>
                     <constraint firstAttribute="trailing" secondItem="0kv-p9-H4b" secondAttribute="trailing" id="WuX-Bj-wFd"/>
                     <constraint firstItem="0kv-p9-H4b" firstAttribute="leading" secondItem="gIp-Ho-8D9" secondAttribute="leading" id="v5d-2R-0o7"/>
-                    <constraint firstItem="0kv-p9-H4b" firstAttribute="top" secondItem="gIp-Ho-8D9" secondAttribute="top" id="yHd-Qc-mhZ"/>
+                    <constraint firstItem="0kv-p9-H4b" firstAttribute="top" secondItem="nVG-tP-7az" secondAttribute="top" id="yHd-Qc-mhZ"/>
                 </constraints>
+                <viewLayoutGuide key="safeArea" id="nVG-tP-7az"/>
             </view>
             <toolbar key="toolbar" implicitIdentifier="E416A0C4-CA17-4923-8651-5CFF69659C83" displayMode="iconOnly" sizeMode="regular" id="owf-WR-5UO">
                 <allowedToolbarItems>
