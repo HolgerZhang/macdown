@@ -23,7 +23,7 @@
 "Editor" = "编辑器";
 
 /* Emphasize toolbar button */
-"Emphasize" = "强调";
+"Emphasize" = "斜体";
 
 /* Preference pane title. */
 "General" = "一般";
@@ -117,7 +117,7 @@
 "Strikethrough" = "删除线";
 
 /* Strong toolbar button */
-"Strong" = "强调";
+"Strong" = "加粗";
 
 /* Preference pane title. */
 "Terminal" = "终端";

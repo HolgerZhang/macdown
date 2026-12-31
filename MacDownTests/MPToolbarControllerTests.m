@@ -28,12 +28,14 @@
     [document makeWindowControllers];
     NSWindow *window = document.windowControllers.firstObject.window;
     NSToolbar *toolbar = window.toolbar;
-    NSToolbarItem *item = [toolbar.delegate toolbar:toolbar
-        itemForItemIdentifier:@"text-formatting-group"
-        willBeInsertedIntoToolbar:NO];
-    NSSegmentedControl *control = (NSSegmentedControl *)item.view;
-    XCTAssertEqual(control.segmentCount, 3);
-    XCTAssertNotNil(control.target);
+    NSToolbarItemGroup *group = (NSToolbarItemGroup *)[toolbar.delegate toolbar:toolbar
+        itemForItemIdentifier:@"text-formatting-group" willBeInsertedIntoToolbar:NO];
+    [window setFrameAutosaveName:@""];
+    [window setFrame:NSMakeRect(50, 80, 1080, 620) display:YES];
+    toolbar.visible = YES;
+    [window orderBack:nil];
+    [toolbar validateVisibleItems];
+    XCTAssertEqual(group.subitems.count, 3);
     XCTAssertEqual([(MPToolbarController *)toolbar.delegate document], document);
 
     // Wait for the document's queued editor setup and initial render.
@@ -50,22 +52,88 @@
     NSTextView *editor = [document valueForKey:@"editor"];
     editor.selectedRange = NSMakeRange(0, text.length);
     NSArray *formatted = @[@"**MacDown**", @"*MacDown*", @"_MacDown_"];
-    NSArray *buttons = [control.cell accessibilityChildren];
-    XCTAssertEqual(buttons.count, formatted.count);
-    for (NSUInteger i = 0; i < MIN(buttons.count, formatted.count); i++)
+    // Use the actual AppKit buttons, including the document's target/action wiring.
+    NSMutableDictionary *buttonsByLabel = [NSMutableDictionary dictionary];
+    for (id bar in window.accessibilityChildren)
     {
-        [buttons[i] accessibilityPerformPress];
+        if (![bar respondsToSelector:@selector(accessibilityRole)] ||
+            ![[bar accessibilityRole] isEqual:NSAccessibilityToolbarRole])
+            continue;
+        for (id item in [bar accessibilityChildren])
+        {
+            if (![[item accessibilityRole] isEqual:NSAccessibilityGroupRole])
+                continue;
+            for (id button in [item accessibilityChildren])
+            {
+                if ([button accessibilityLabel])
+                    buttonsByLabel[[button accessibilityLabel]] = button;
+            }
+        }
+    }
+    for (NSUInteger i = 0; i < formatted.count; i++)
+    {
+        id button = buttonsByLabel[[group.subitems[i] label]];
+        XCTAssertNotNil(button);
+        [button accessibilityPerformPress];
         XCTAssertEqualObjects(document.markdown, formatted[i]);
-        [buttons[i] accessibilityPerformPress];
+        [button accessibilityPerformPress];
         XCTAssertEqualObjects(document.markdown, text);
     }
 
-    XCTAssertEqual(control.selectedSegment, -1);
-    XCTAssertTrue([NSApp sendAction:control.action to:control.target
-                                 from:control]);
-    XCTAssertEqualObjects(document.markdown, text);
     XCTAssertEqualObjects([document dataOfType:document.fileType error:NULL],
                           data);
+    [document close];
+}
+
+- (void)testNativeItemsAndLayoutInOverflowMenu
+{
+    MPDocument *document = [MPDocument new];
+    [document makeWindowControllers];
+    NSWindow *window = document.windowControllers.firstObject.window;
+    [window setFrameAutosaveName:@""];
+    NSToolbar *toolbar = window.toolbar;
+    toolbar.visible = YES;
+    [window setFrame:NSMakeRect(50, 80, 610, 450) display:YES];
+    [window orderBack:nil];
+    [toolbar validateVisibleItems];
+
+    for (NSString *identifier in [toolbar.delegate toolbarAllowedItemIdentifiers:toolbar])
+    {
+        NSToolbarItem *item = [toolbar.delegate toolbar:toolbar
+            itemForItemIdentifier:identifier willBeInsertedIntoToolbar:NO];
+        XCTAssertNil(item.view);
+        if ([item isKindOfClass:NSMenuToolbarItem.class])
+            continue;
+        NSArray *buttons = [item isKindOfClass:NSToolbarItemGroup.class]
+            ? ((NSToolbarItemGroup *)item).subitems : @[item];
+        for (NSToolbarItem *button in buttons)
+        {
+            XCTAssertNil(button.view);
+            XCTAssertNotNil(button.image, @"%@", button.itemIdentifier);
+            XCTAssertEqual(button.target, document);
+            XCTAssertTrue([document respondsToSelector:button.action]);
+        }
+    }
+
+    NSMenuToolbarItem *layout = (NSMenuToolbarItem *)toolbar.items.lastObject;
+    XCTAssertEqualObjects(layout.itemIdentifier, @"layout");
+    XCTAssertTrue([layout isKindOfClass:NSMenuToolbarItem.class]);
+    XCTAssertNotNil(layout.image);
+    XCTAssertFalse([toolbar.visibleItems containsObject:layout]);
+    NSMenu *menu = layout.menuFormRepresentation.submenu;
+    XCTAssertEqual(menu.numberOfItems, 2);
+    for (NSMenuItem *entry in menu.itemArray)
+    {
+        [menu update];
+        XCTAssertTrue(entry.enabled);
+        NSString *title = entry.title;
+        XCTAssertTrue([NSApp sendAction:entry.action to:entry.target from:entry]);
+        [menu update];
+        XCTAssertNotEqualObjects(title, entry.title);
+        XCTAssertTrue([NSApp sendAction:entry.action to:entry.target from:entry]);
+        [menu update];
+        XCTAssertEqualObjects(title, entry.title);
+    }
     [document close];
 }
 

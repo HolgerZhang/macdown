@@ -29,7 +29,7 @@
 "4sb-4s-VLi.title" = "退出 MacDown+";
 
 /* Class = "NSMenuItem"; title = "Emphasize"; ObjectID = "4UH-k2-fgy"; */
-"4UH-k2-fgy.title" = "强调";
+"4UH-k2-fgy.title" = "斜体";
 
 /* Class = "NSMenuItem"; title = "About MacDown+"; ObjectID = "5kV-Vb-QxS"; */
 "5kV-Vb-QxS.title" = "关于 MacDown+";

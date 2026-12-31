@@ -13,109 +13,77 @@
 #pragma clang diagnostic ignored "-Wundeclared-selector"
 
 
-static CGFloat itemWidth = 37;
-
-
 @implementation MPToolbarController
 {
-    NSArray *toolbarItems;
-    NSArray *toolbarItemIdentifiers;
-    
-    /**
-     * Map toolbar item identifier to it's NSToolbarItem or NSToolbarItemGroup object
-     */
-    NSMutableDictionary *toolbarItemIdentifierObjectDictionary;
+    NSArray<NSToolbarItem *> *toolbarItems;
+    NSArray<NSToolbarItemIdentifier> *toolbarItemIdentifiers;
 }
 
-- (id)init
+- (instancetype)init
 {
     self = [super init];
-    
-    if (!self)
-    {
-        return nil;
-    }
-    
-    self->toolbarItemIdentifierObjectDictionary = [NSMutableDictionary new];
-    [self setupToolbarItems];
-    
+    if (self)
+        [self setupToolbarItems];
     return self;
 }
 
-
-#pragma mark - Private
-
 - (void)setupToolbarItems
 {
-    // Set up layout drop down alternatives. title will be set in validateUserInterfaceItem:
-    NSMenuItem *toggleEditorMenuItem = [[NSMenuItem alloc] initWithTitle:@"" action:@selector(toggleEditorPane:) keyEquivalent:@"e"];
-    NSMenuItem *togglePreviewMenuItem = [[NSMenuItem alloc] initWithTitle:@"" action:@selector(togglePreviewPane:) keyEquivalent:@"p"];
-    
-    NSToolbarItem *sidebar = [[NSToolbarItem alloc] initWithItemIdentifier:@"sidebar"];
-    sidebar.label = NSLocalizedString(@"Toggle Sidebar", @"");
-    sidebar.paletteLabel = sidebar.label;
+    NSToolbarItem *sidebar = [self toolbarItemWithIdentifier:@"sidebar"
+        label:NSLocalizedString(@"Toggle Sidebar", @"")
+        icon:@"sidebar.left" action:@selector(toggleNavigator:)];
     sidebar.toolTip = NSLocalizedString(@"Show or hide the outline and file browser", @"");
-    sidebar.image = [NSImage imageWithSystemSymbolName:@"sidebar.left" accessibilityDescription:sidebar.label];
-    sidebar.action = @selector(toggleNavigator:);
     sidebar.visibilityPriority = NSToolbarItemVisibilityPriorityHigh;
 
-    // Set up all available toolbar items
-    self->toolbarItems = @[
+    NSMenuToolbarItem *layout = [[NSMenuToolbarItem alloc] initWithItemIdentifier:@"layout"];
+    layout.label = NSLocalizedString(@"Layout", @"Layout toolbar button");
+    layout.paletteLabel = layout.label;
+    layout.toolTip = layout.label;
+    layout.image = [NSImage imageWithSystemSymbolName:@"rectangle.split.2x1"
+                           accessibilityDescription:layout.label];
+    // MPDocument updates the titles as panes are hidden and restored.
+    layout.menu = [[NSMenu alloc] initWithTitle:layout.label];
+    [layout.menu addItemWithTitle:NSLocalizedString(@"Hide Editor Pane", @"")
+        action:@selector(toggleEditorPane:) keyEquivalent:@""];
+    [layout.menu addItemWithTitle:NSLocalizedString(@"Hide Preview Pane", @"")
+        action:@selector(togglePreviewPane:) keyEquivalent:@""];
+
+    toolbarItems = @[
         sidebar,
-        [self toolbarItemGroupWithIdentifier:@"indent-group" separated:YES label:NSLocalizedString(@"Shift Left/Right", @"") items:@[
-            [self toolbarItemWithIdentifier:@"shift-left" label:NSLocalizedString(@"Shift Left", @"Shift text to the left toolbar button") icon:@"ToolbarIconShiftLeft" action:@selector(unindent:)],
-            [self toolbarItemWithIdentifier:@"shift-right" label:NSLocalizedString(@"Shift Right", @"Shift text to the right toolbar button") icon:@"ToolbarIconShiftRight" action:@selector(indent:)]
+        [self toolbarItemGroupWithIdentifier:@"indent-group" label:NSLocalizedString(@"Shift Left/Right", @"") items:@[
+            [self toolbarItemWithIdentifier:@"shift-left" label:NSLocalizedString(@"Shift Left", @"Shift text to the left toolbar button") icon:@"decrease.indent" action:@selector(unindent:)],
+            [self toolbarItemWithIdentifier:@"shift-right" label:NSLocalizedString(@"Shift Right", @"Shift text to the right toolbar button") icon:@"increase.indent" action:@selector(indent:)]
             ]
         ],
-        [self toolbarItemGroupWithIdentifier:@"text-formatting-group" separated:NO label:NSLocalizedString(@"Text Styles", @"") items:@[
-            [self toolbarItemWithIdentifier:@"bold" label:NSLocalizedString(@"Strong", @"Strong toolbar button") icon:@"ToolbarIconBold" action:@selector(toggleStrong:)],
-            [self toolbarItemWithIdentifier:@"italic" label:NSLocalizedString(@"Emphasize", @"Emphasize toolbar button") icon:@"ToolbarIconItalic" action:@selector(toggleEmphasis:)],
-            [self toolbarItemWithIdentifier:@"underline" label:NSLocalizedString(@"Underline", @"Underline toolbar button") icon:@"ToolbarIconUnderlined" action:@selector(toggleUnderline:)]
+        [self toolbarItemGroupWithIdentifier:@"text-formatting-group" label:NSLocalizedString(@"Text Styles", @"") items:@[
+            [self toolbarItemWithIdentifier:@"bold" label:NSLocalizedString(@"Strong", @"Strong toolbar button") icon:@"bold" action:@selector(toggleStrong:)],
+            [self toolbarItemWithIdentifier:@"italic" label:NSLocalizedString(@"Emphasize", @"Emphasize toolbar button") icon:@"italic" action:@selector(toggleEmphasis:)],
+            [self toolbarItemWithIdentifier:@"underline" label:NSLocalizedString(@"Underline", @"Underline toolbar button") icon:@"underline" action:@selector(toggleUnderline:)]
             ]
          ],
-        [self toolbarItemGroupWithIdentifier:@"heading-group" separated:NO label:NSLocalizedString(@"Headings", @"") items:@[
+        [self toolbarItemGroupWithIdentifier:@"heading-group" label:NSLocalizedString(@"Headings", @"") items:@[
             [self toolbarItemWithIdentifier:@"heading1" label:NSLocalizedString(@"Heading 1", @"Heading 1 toolbar button") icon:@"ToolbarIconHeading1" action:@selector(convertToH1:)],
             [self toolbarItemWithIdentifier:@"heading2" label:NSLocalizedString(@"Heading 2", @"Heading 2 toolbar button") icon:@"ToolbarIconHeading2" action:@selector(convertToH2:)],
             [self toolbarItemWithIdentifier:@"heading3" label:NSLocalizedString(@"Heading 3", @"Heading 3 toolbar button") icon:@"ToolbarIconHeading3" action:@selector(convertToH3:)]
             ]
          ],
-        [self toolbarItemGroupWithIdentifier:@"list-group" separated:YES label:NSLocalizedString(@"Ordered/Unordered List", @"") items:@[
-            [self toolbarItemWithIdentifier:@"unordered-list" label:NSLocalizedString(@"Unordered List", @"Unordered list toolbar button") icon:@"ToolbarIconUnorderedList" action:@selector(toggleUnorderedList:)],
-            [self toolbarItemWithIdentifier:@"ordered-list" label:NSLocalizedString(@"Ordered List", @"Ordered list toolbar button") icon:@"ToolbarIconOrderedList" action:@selector(toggleOrderedList:)]
+        [self toolbarItemGroupWithIdentifier:@"list-group" label:NSLocalizedString(@"Ordered/Unordered List", @"") items:@[
+            [self toolbarItemWithIdentifier:@"unordered-list" label:NSLocalizedString(@"Unordered List", @"Unordered list toolbar button") icon:@"list.bullet" action:@selector(toggleUnorderedList:)],
+            [self toolbarItemWithIdentifier:@"ordered-list" label:NSLocalizedString(@"Ordered List", @"Ordered list toolbar button") icon:@"list.number" action:@selector(toggleOrderedList:)]
             ]
          ],
-        [self toolbarItemWithIdentifier:@"blockquote" label:NSLocalizedString(@"Blockquote", @"Blockquote toolbar button") icon:@"ToolbarIconBlockquote" action:@selector(toggleBlockquote:)],
-        [self toolbarItemWithIdentifier:@"code" label:NSLocalizedString(@"Inline Code", @"Inline code toolbar button") icon:@"ToolbarIconInlineCode" action:@selector(toggleInlineCode:)],
-        [self toolbarItemWithIdentifier:@"link" label:NSLocalizedString(@"Link", @"Link toolbar button") icon:@"ToolbarIconLink" action:@selector(toggleLink:)],
-        [self toolbarItemWithIdentifier:@"image" label:NSLocalizedString(@"Image", @"Image toolbar button") icon:@"ToolbarIconImage" action:@selector(toggleImage:)],
-        [self toolbarItemWithIdentifier:@"copy-html" label:NSLocalizedString(@"Copy HTML", @"Copy HTML toolbar button") icon:@"ToolbarIconCopyHTML" action:@selector(copyHtml:)],
-        [self toolbarItemWithIdentifier:@"comment" label:NSLocalizedString(@"Comment", @"Comment toolbar button") icon:@"ToolbarIconComment" action:@selector(toggleComment:)],
-        [self toolbarItemWithIdentifier:@"highlight" label:NSLocalizedString(@"Highlight", @"Highlight toolbar button") icon:@"ToolbarIconHighlight" action:@selector(toggleHighlight:)],
-        [self toolbarItemWithIdentifier:@"strikethrough" label:NSLocalizedString(@"Strikethrough", @"Strikethrough toolbar button") icon:@"ToolbarIconStrikethrough" action:@selector(toggleStrikethrough:)],
-        [self toolbarItemDropDownWithIdentifier:@"layout" label:NSLocalizedString(@"Layout", @"Layout toolbar button") icon:@"ToolbarIconEditorAndPreview" menuItems:
-            @[
-              toggleEditorMenuItem, togglePreviewMenuItem
-            ]
-        ]
+        [self toolbarItemWithIdentifier:@"blockquote" label:NSLocalizedString(@"Blockquote", @"Blockquote toolbar button") icon:@"text.quote" action:@selector(toggleBlockquote:)],
+        [self toolbarItemWithIdentifier:@"code" label:NSLocalizedString(@"Inline Code", @"Inline code toolbar button") icon:@"chevron.left.forwardslash.chevron.right" action:@selector(toggleInlineCode:)],
+        [self toolbarItemWithIdentifier:@"link" label:NSLocalizedString(@"Link", @"Link toolbar button") icon:@"link" action:@selector(toggleLink:)],
+        [self toolbarItemWithIdentifier:@"image" label:NSLocalizedString(@"Image", @"Image toolbar button") icon:@"photo" action:@selector(toggleImage:)],
+        [self toolbarItemWithIdentifier:@"copy-html" label:NSLocalizedString(@"Copy HTML", @"Copy HTML toolbar button") icon:@"doc.on.doc" action:@selector(copyHtml:)],
+        [self toolbarItemWithIdentifier:@"comment" label:NSLocalizedString(@"Comment", @"Comment toolbar button") icon:@"text.bubble" action:@selector(toggleComment:)],
+        [self toolbarItemWithIdentifier:@"highlight" label:NSLocalizedString(@"Highlight", @"Highlight toolbar button") icon:@"highlighter" action:@selector(toggleHighlight:)],
+        [self toolbarItemWithIdentifier:@"strikethrough" label:NSLocalizedString(@"Strikethrough", @"Strikethrough toolbar button") icon:@"strikethrough" action:@selector(toggleStrikethrough:)],
+        layout,
     ];
-    
     toolbarItemIdentifiers = [toolbarItems valueForKey:@"itemIdentifier"];
 }
-
-- (void)selectedToolbarItemGroupItem:(NSSegmentedControl *)sender
-{
-    NSInteger selectedIndex = sender.selectedSegment;
-    NSToolbarItemGroup *group = toolbarItemIdentifierObjectDictionary[
-        sender.identifier];
-    MPDocument *document = self.document;
-    if (!document || selectedIndex < 0
-        || (NSUInteger)selectedIndex >= group.subitems.count)
-        return;
-
-    NSToolbarItem *item = group.subitems[selectedIndex];
-    [NSApp sendAction:item.action to:document from:item];
-}
-
 
 #pragma mark - NSToolbarDelegate
 - (NSArray<NSString *> *)toolbarDefaultItemIdentifiers:(NSToolbar *)toolbar
@@ -139,137 +107,68 @@ static CGFloat itemWidth = 37;
 
 - (NSArray<NSString *> *)toolbarAllowedItemIdentifiers:(NSToolbar *)toolbar
 {
-    return self->toolbarItemIdentifiers;
+    return toolbarItemIdentifiers;
 }
 
-- (NSArray<NSString *> *)toolbarSelectableItemIdentifiers:(NSToolbar *)toolbar
+- (NSToolbarItem *)toolbar:(NSToolbar *)toolbar
+      itemForItemIdentifier:(NSToolbarItemIdentifier)identifier
+  willBeInsertedIntoToolbar:(BOOL)flag
 {
-    return [self toolbarAllowedItemIdentifiers:toolbar];
-}
+    NSUInteger index = [toolbarItemIdentifiers indexOfObject:identifier];
+    if (index == NSNotFound)
+        return nil;
 
-- (NSToolbarItem *)toolbar:(NSToolbar *)toolbar itemForItemIdentifier:(NSString *)itemIdentifier willBeInsertedIntoToolbar:(BOOL)flag
-{
-    NSToolbarItem *item;
-    
-    for (NSToolbarItem *currentItem in self->toolbarItems) {
-        if ([currentItem.itemIdentifier isEqualToString:itemIdentifier]) {
-            item = currentItem;
-            break;
-        }
+    // The document outlet is connected after the toolbar controller is created.
+    NSToolbarItem *item = toolbarItems[index];
+    if ([item isKindOfClass:NSToolbarItemGroup.class])
+    {
+        for (NSToolbarItem *button in ((NSToolbarItemGroup *)item).subitems)
+            button.target = self.document;
     }
-    
-    if (item.action == @selector(toggleNavigator:)) item.target = self.document;
+    else if ([item isKindOfClass:NSMenuToolbarItem.class])
+    {
+        for (NSMenuItem *entry in ((NSMenuToolbarItem *)item).menu.itemArray)
+            entry.target = self.document;
+    }
+    else
+        item.target = self.document;
     return item;
 }
 
-
 #pragma mark - Toolbar item factory methods
 
-/**
- * Factory method for creating and configuring a NSToolbarItemGroup object.
- */
-- (NSToolbarItemGroup *)toolbarItemGroupWithIdentifier:(NSString *)itemIdentifier separated:(BOOL)separated label:(NSString *)label items:(NSArray <NSToolbarItem *>*)items {
-    NSToolbarItemGroup *itemGroup = [[NSToolbarItemGroup alloc] initWithItemIdentifier:itemIdentifier];
-    itemGroup.subitems = items;
-    itemGroup.label = label;
-    itemGroup.paletteLabel = label;
-    
-    CGFloat itemGroupWidth = itemWidth * items.count;
-    
-    NSSegmentedControl *segmentedControl = [[NSSegmentedControl alloc] init];
-    segmentedControl.identifier = itemIdentifier;
-    segmentedControl.segmentStyle = separated ? NSSegmentStyleSeparated : NSSegmentStyleTexturedRounded;
-    segmentedControl.trackingMode = NSSegmentSwitchTrackingMomentary;
-    segmentedControl.segmentCount = items.count;
-    segmentedControl.target = self;
-    segmentedControl.action = @selector(selectedToolbarItemGroupItem:);
-    
-    int segmentIndex = 0;
-    
-    for (NSToolbarItem *subItem in items)
+- (NSToolbarItemGroup *)toolbarItemGroupWithIdentifier:(NSToolbarItemIdentifier)identifier
+                                                label:(NSString *)label
+                                                items:(NSArray<NSToolbarItem *> *)items
+{
+    NSToolbarItemGroup *group = [[NSToolbarItemGroup alloc] initWithItemIdentifier:identifier];
+    group.subitems = items;
+    group.label = label;
+    group.paletteLabel = label;
+    return group;
+}
+
+- (NSToolbarItem *)toolbarItemWithIdentifier:(NSToolbarItemIdentifier)identifier
+                                      label:(NSString *)label
+                                       icon:(NSString *)name
+                                     action:(SEL)action
+{
+    NSToolbarItem *item = [[NSToolbarItem alloc] initWithItemIdentifier:identifier];
+    item.label = label;
+    item.paletteLabel = label;
+    item.toolTip = label;
+    NSImage *image = [NSImage imageWithSystemSymbolName:name accessibilityDescription:label];
+    if (!image)
     {
-        [segmentedControl setImage:subItem.image forSegment:segmentIndex];
-        [segmentedControl setImageScaling:NSImageScaleProportionallyDown forSegment:segmentIndex];
-        [segmentedControl setWidth:itemWidth-4 forSegment:segmentIndex];
-        if (@available(macOS 10.13, *)) {
-            [segmentedControl setToolTip:subItem.label forSegment:segmentIndex];
-        }
-        
-        segmentIndex++;
+        // The heading levels use the app's H1, H2 and H3 template artwork.
+        image = [[NSImage imageNamed:name] copy];
+        image.template = YES;
+        image.accessibilityDescription = label;
+        image.size = NSMakeSize(22, 22);
     }
-    
-    segmentedControl.translatesAutoresizingMaskIntoConstraints = NO;
-    [segmentedControl.widthAnchor
-        constraintEqualToConstant:itemGroupWidth].active = YES;
-    [segmentedControl.heightAnchor constraintEqualToConstant:25].active = YES;
-    itemGroup.view = segmentedControl;
-    
-    [self->toolbarItemIdentifierObjectDictionary setObject:itemGroup forKey:itemIdentifier];
-    
-    return itemGroup;
+    item.image = image;
+    item.action = action;
+    return item;
 }
-
-/**
- * Factory method for creating and configuring a NSToolbarItem object.
- */
-- (NSToolbarItem *)toolbarItemWithIdentifier:(NSString *)itemIdentifier label:(NSString *)label icon:(NSString *)iconImageName action:(SEL)action {
-    NSToolbarItem *toolbarItem = [[NSToolbarItem alloc] initWithItemIdentifier:itemIdentifier];
-    toolbarItem.label = label;
-    toolbarItem.paletteLabel = label;
-    toolbarItem.toolTip = label;
-    
-    NSImage *itemImage = [NSImage imageNamed:iconImageName];
-    [itemImage setTemplate:YES];
-    [itemImage setSize:CGSizeMake(19, 19)];
-    NSButton *itemButton = [[NSButton alloc] initWithFrame:NSMakeRect(0, 0, itemWidth, 27)];
-    itemButton.image = itemImage;
-    itemButton.imageScaling = NSImageScaleProportionallyDown;
-    itemButton.bezelStyle = NSBezelStyleTexturedRounded;
-    itemButton.focusRingType = NSFocusRingTypeDefault;
-    itemButton.target = self.document;
-    itemButton.action = action;
-    
-    toolbarItem.view = itemButton;
-    
-    [self->toolbarItemIdentifierObjectDictionary setObject:toolbarItem forKey:itemIdentifier];
-    
-    return toolbarItem;
-}
-
-/**
- * Factory method for creating and configuring a NSToolbarItem object with a NSPopupButton holding menu options as passed in the menuItems parameter.
- */
-- (NSToolbarItem *)toolbarItemDropDownWithIdentifier:(NSString *)itemIdentifier label:(NSString *)label icon:(NSString *)iconImageName menuItems:(NSArray <NSMenuItem *>*)menuItems {
-    NSToolbarItem *toolbarItem = [[NSToolbarItem alloc] initWithItemIdentifier:itemIdentifier];
-    toolbarItem.label = label;
-    toolbarItem.paletteLabel = label;
-    toolbarItem.toolTip = label;
-    
-    NSImage *itemImage = [NSImage imageNamed:iconImageName];
-    [itemImage setTemplate:YES];
-    [itemImage setSize:CGSizeMake(19, 19)];
-    
-    NSPopUpButton *popupButton = [[NSPopUpButton alloc] initWithFrame:NSMakeRect(0, 0, 42, 27) pullsDown:YES];
-    popupButton.bezelStyle = NSBezelStyleTexturedRounded;
-    popupButton.focusRingType = NSFocusRingTypeDefault;
-    //popupButton.imageScaling = NSImageScaleProportionallyDown;
-    
-    // First item's image is displayed as button image, therefor we need a dummy with the icon
-    [popupButton addItemWithTitle:@""];
-    [[popupButton lastItem] setImage:itemImage];
-    
-    for (NSMenuItem *menuItem in menuItems) {
-        [popupButton addItemWithTitle:menuItem.title];
-        [[popupButton lastItem] setTarget:self.document];
-        [[popupButton lastItem] setAction:menuItem.action];
-    }
-    
-    toolbarItem.view = popupButton;
-    
-    [self->toolbarItemIdentifierObjectDictionary setObject:toolbarItem forKey:itemIdentifier];
-    
-    return toolbarItem;
-}
-
 
 @end
