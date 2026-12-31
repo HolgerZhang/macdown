@@ -85,6 +85,42 @@
     [document close];
 }
 
+- (void)testWideWindowLayoutRestoresEditorFromPreviewOnly
+{
+    MPDocument *document = [MPDocument new];
+    [document makeWindowControllers];
+    NSWindow *window = document.windowControllers.firstObject.window;
+    [window setFrameAutosaveName:@""];
+    [window setFrame:NSMakeRect(50, 80, 1600, 450) display:YES];
+    NSToolbar *toolbar = window.toolbar;
+    toolbar.visible = YES;
+    [window orderBack:nil];
+    [document showPreviewOnly];
+    [toolbar validateVisibleItems];
+
+    NSMenuToolbarItem *layout = (NSMenuToolbarItem *)toolbar.items.lastObject;
+    XCTAssertEqualObjects(layout.itemIdentifier, @"layout");
+    XCTAssertTrue([toolbar.visibleItems containsObject:layout]);
+    NSMenu *menu = layout.menu;
+    [menu update];
+    XCTAssertEqual(menu.numberOfItems, 2);
+    NSMenuItem *restore = menu.itemArray.firstObject;
+    XCTAssertFalse(restore.hidden);
+    XCTAssertTrue(restore.enabled);
+    XCTAssertEqualObjects(restore.title, NSLocalizedString(@"Restore Editor Pane", @""));
+    XCTAssertFalse(document.editorVisible);
+    XCTAssertTrue(document.previewVisible);
+
+    [menu performActionForItemAtIndex:0];
+    XCTAssertTrue(document.editorVisible);
+    XCTAssertTrue(document.previewVisible);
+    [menu update];
+    XCTAssertFalse(restore.hidden);
+    XCTAssertEqualObjects(restore.title, NSLocalizedString(@"Hide Editor Pane", @""));
+    XCTAssertFalse(menu.itemArray.lastObject.hidden);
+    [document close];
+}
+
 - (void)testNativeItemsAndLayoutInOverflowMenu
 {
     MPDocument *document = [MPDocument new];
@@ -125,10 +161,12 @@
     for (NSMenuItem *entry in menu.itemArray)
     {
         [menu update];
+        XCTAssertFalse(entry.hidden);
         XCTAssertTrue(entry.enabled);
         NSString *title = entry.title;
         XCTAssertTrue([NSApp sendAction:entry.action to:entry.target from:entry]);
         [menu update];
+        XCTAssertFalse(entry.hidden);
         XCTAssertNotEqualObjects(title, entry.title);
         XCTAssertTrue([NSApp sendAction:entry.action to:entry.target from:entry]);
         [menu update];

@@ -41,12 +41,14 @@
     layout.toolTip = layout.label;
     layout.image = [NSImage imageWithSystemSymbolName:@"rectangle.split.2x1"
                            accessibilityDescription:layout.label];
-    // MPDocument updates the titles as panes are hidden and restored.
-    layout.menu = [[NSMenu alloc] initWithTitle:layout.label];
-    [layout.menu addItemWithTitle:NSLocalizedString(@"Hide Editor Pane", @"")
+    // Populate the menu before assigning it. AppKit can hide the first item
+    // added to an already attached empty pull-down as the button title.
+    NSMenu *menu = [[NSMenu alloc] initWithTitle:layout.label];
+    [menu addItemWithTitle:NSLocalizedString(@"Hide Editor Pane", @"")
         action:@selector(toggleEditorPane:) keyEquivalent:@""];
-    [layout.menu addItemWithTitle:NSLocalizedString(@"Hide Preview Pane", @"")
+    [menu addItemWithTitle:NSLocalizedString(@"Hide Preview Pane", @"")
         action:@selector(togglePreviewPane:) keyEquivalent:@""];
+    layout.menu = menu;
 
     toolbarItems = @[
         sidebar,
