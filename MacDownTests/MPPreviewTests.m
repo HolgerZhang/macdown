@@ -1849,6 +1849,14 @@
     XCTAssertEqualObjects(spans, (@[@"$2x + 1$", @"$$x^2$$"]));
 }
 
+- (void)testHeadingAliasesAvoidGeneratedIDs
+{
+    [self openMarkdown:@"# fn1\n\n## fn1\n\n## fnref1-2\n\n## toc_0\n\n# A\n\n# A-1\n\n# A\n\nNote[^a] twice[^a].\n\n[^a]: shared."];
+    XCTAssertEqualObjects([self evaluate:@"Array.from(document.querySelectorAll('h1 span[id],h2 span[id]'), e=>e.id)"],
+        (@[@"fn1-heading",@"fn1-heading-1",@"fnref1-2-heading",@"toc_0-heading",@"a",@"a-1",@"a-2"]));
+    XCTAssertEqualObjects([self evaluate:@"const ids=Array.from(document.querySelectorAll('[id]'),e=>e.id); new Set(ids).size===ids.length"], @YES);
+}
+
 - (void)testSidebarLayoutAndScrollPosition
 {
     NSString *text = [@"# Heading\n\nA paragraph.\n\n" stringByPaddingToLength:2500

@@ -36,9 +36,12 @@ static NSString *MPHeadingAnchor(const hoedown_buffer *content, NSMutableDiction
     NSString *base = [[punctuation stringByReplacingMatchesInString:plain options:0
         range:NSMakeRange(0,plain.length) withTemplate:@""] stringByReplacingOccurrencesOfString:@" " withString:@"-"];
     if (!base.length) return nil;
+    // A numeric suffix on "fn1" would itself be another reserved reference.
+    if ([reserved firstMatchInString:base options:0 range:NSMakeRange(0,base.length)])
+        base = [base stringByAppendingString:@"-heading"];
     NSUInteger suffix = [seen[base] unsignedIntegerValue];
     NSString *key = base;
-    while (seen[key] || [reserved firstMatchInString:key options:0 range:NSMakeRange(0,key.length)])
+    while (seen[key])
         key = [base stringByAppendingFormat:@"-%lu",(unsigned long)++suffix];
     seen[base] = @(suffix);
     seen[key] = @0;

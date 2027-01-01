@@ -116,6 +116,7 @@ final class MPTableEditor: NSObject, ObservableObject {
     }
 
     @objc func addRow(after index: Int) {
+        guard table.rows.indices.contains(index) else { return }
         table.rows.insert(Array(repeating: "", count: table.alignments.count), at: index + 1)
     }
 
@@ -125,6 +126,7 @@ final class MPTableEditor: NSObject, ObservableObject {
     }
 
     @objc func addColumn(after index: Int) {
+        guard table.alignments.indices.contains(index) else { return }
         table.alignments.insert("---", at: index + 1)
         for row in table.rows.indices { table.rows[row].insert("", at: index + 1) }
     }
@@ -146,7 +148,7 @@ final class MPTableEditor: NSObject, ObservableObject {
     }
 
     @objc func apply() -> Bool {
-        guard let editor, editor.isEditable, editor.string == source else { return false }
+        guard let editor, editor.isEditable, editor.string.utf16.elementsEqual(source.utf16) else { return false }
         var value = table.markdown
         if !editing {
             let text = source as NSString
@@ -173,7 +175,7 @@ final class MPTableEditor: NSObject, ObservableObject {
         let sheet = NSWindow(contentViewController: NSHostingController(rootView: pane))
         sheet.styleMask = [.titled, .resizable]
         sheet.title = editing ? localized("Edit Table", "编辑表格") : localized("Insert Table", "插入表格")
-        sheet.setContentSize(NSSize(width: 640, height: 360))
+        sheet.setContentSize(NSSize(width: 584, height: 276))
         window.beginSheet(sheet)
     }
 }
@@ -233,6 +235,7 @@ private struct TablePane: View {
                 }.keyboardShortcut(.defaultAction)
             }
         }.padding(20).frame(minWidth: 470, minHeight: 260)
+            .background(Color(nsColor: .windowBackgroundColor))
     }
 
     private func columnMenu(_ column: Int) -> some View {
