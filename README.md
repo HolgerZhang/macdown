@@ -40,6 +40,8 @@ xcodebuild -workspace MacDown.xcworkspace -scheme MacDown \
 
 输出位于 `Build/DerivedData/Build/Products/Release/MacDown+.app`。日常开发请打开 `MacDown.xcworkspace`，选择 `MacDown` 方案。Xcode 调用 Make 生成解析器和 GitHub 样式。如果图形界面的 PATH 找不到 Node.js，请先在终端执行 `make -C Tools/GitHub-style-generator`。
 
+默认构建使用 Foundation 计算源码行号。Apple 芯片专用包使用 Rust，单独构建和测试的方法见[试点说明](docs/modernization.zh-CN.md#rust-与-swiftui-试点)。
+
 在 Apple Silicon 上运行测试、检查架构和命令行版本。
 
 ```sh

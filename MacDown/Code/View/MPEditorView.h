@@ -8,13 +8,15 @@
 
 #import <Cocoa/Cocoa.h>
 
+@class MPLineIndex;
+
 @interface MPEditorView : NSTextView
 
 @property BOOL scrollsPastEnd;
 - (NSRect)contentRect;
 - (void)updateContentGeometry;
 
-@property (nonatomic, readonly) NSIndexSet *sourceLines;
+@property (nonatomic, readonly) MPLineIndex *sourceLines;
 - (void)updateMarkers;
 - (BOOL)goToLine:(NSInteger)number;
 - (BOOL)pasteImageFromPasteboard:(NSPasteboard *)board;

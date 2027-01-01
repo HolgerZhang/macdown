@@ -35,6 +35,28 @@
 
 复测时，在宽窗口和窄窗口中分别打开两份帮助文档，检查布局菜单。再打开长文档，把光标留在文末，滚回顶部后展开、拖宽并收起侧栏。检查首行、预览位置和光标。最后将两张图片拖入已保存的文档，检查相对路径能否正确显示，并用一次撤销移除两条引用。
 
+## Rust 与 SwiftUI 试点
+
+按 ⌘L 打开 SwiftUI 面板，可查看光标所在行和总行数。输入有效的行号后按回车键，按 Esc 取消。只显示预览时，确认跳转会恢复编辑窗格。两种发行包的操作相同。
+
+[行号栏](../MacDown/Code/Document/MPEditing.m)和跳转面板共用[源码行索引](../MacDown/Code/Document/MPLineIndex.swift)。AppKit 保留文档、输入、选区和撤销。首次访问时建立索引，修改文本后按需重建。按行号跳转直接读取数组，显示行号时用二分查找定位第一条可见行。
+
+- Apple 芯片专用包启用 `MP_RUST_INDEX=YES`。[Rust 函数](../MacDown/Code/Rust/line_index.rs)每次借用至多 8192 个 UTF-16 码元，返回每个换行符之后的位置。Swift 管理内存，保证 CRLF 留在同一个块内。空文档有一行，末尾换行会新增空行。
+- 默认开发构建与通用包使用 Foundation 的 `NSString.getLineStart`。通用包的两个架构都无需 Rust。计划在 macOS 28 正式发布后停止提供通用包。
+
+在搭载 Apple 芯片的 Mac 上按[构建说明](../README.md)安装依赖。测试专用包还需提供支持 Rust 2021 和 `aarch64-apple-darwin` 的 `rustc`。可通过 Xcode 构建设置 `RUSTC` 指定编译器路径。以下命令依次运行 Rust 单元测试、Foundation 版和 Rust 版的应用测试。重点检查中文、表情、跨块换行、编辑和撤销后的行号，以及预览模式下的回车和取消。
+
+```sh
+mkdir -p Build
+rustc --edition=2021 --test MacDown/Code/Rust/line_index.rs -o Build/line-index-tests
+Build/line-index-tests
+for mode in NO YES; do
+  xcodebuild -workspace MacDown.xcworkspace -scheme MacDown \
+    -configuration Debug -destination 'platform=macOS,arch=arm64' \
+    -derivedDataPath "Build/Index-$mode" ARCHS=arm64 MP_RUST_INDEX="$mode" test
+done
+```
+
 ## 26.12.31 的整合与复测
 
 | 参考的社区工作 | MacDown+ 的实现 |
@@ -108,7 +130,7 @@ Build/installer-test "Build/$version/arm64/MacDown+.app"
 
 主应用和安装程序共用 [AppIcon.icon](../MacDown/AppIcon.icon)。用 [Apple Icon Composer](https://developer.apple.com/documentation/xcode/creating-your-app-icon-using-icon-composer) 编辑同组的 M 和短尖加号两个 SVG 图层。修改后检查浅色、深色和小尺寸预览。Xcode 和安装程序的打包脚本分别编译图标，生成外观资源和兼容旧系统的 ICNS。
 
-在配置好 Developer ID Application 和项目 Sparkle 签名密钥的维护者电脑上执行 `python3 Tools/build_for_release.py`。如果有多个证书，用 `--identity` 指定完整名称。脚本先构建通用应用，然后从同一产物为 Apple Silicon 保留 arm64 架构。两份应用分别从嵌套组件向外签名，创建 ZIP 并用 Sparkle 独立签名。脚本为每种架构编译安装程序，将对应的已签名应用嵌入其中，分别签名安装程序和只读 DMG。
+在配置好 Developer ID Application 和项目 Sparkle 签名密钥的维护者电脑上执行 `python3 Tools/build_for_release.py`。如果有多个证书，用 `--identity` 指定完整名称。脚本分别编译通用包和 Apple 芯片专用包。后者需要[试点说明](#rust-与-swiftui-试点)中的 Rust 工具链。签名前会核对两份应用的版本、标识和更新公钥。两份应用分别从嵌套组件向外签名，创建 ZIP 并用 Sparkle 独立签名。脚本为每种架构编译安装程序，将对应的已签名应用嵌入其中，分别签名安装程序和只读 DMG。
 
 | 包 | 可执行架构 | 本地应用路径 |
 | --- | --- | --- |
@@ -130,4 +152,4 @@ do
 done
 ```
 
-脚本只在本机打包。发布前对两份最终应用完成实测，分别提交 Apple 公证、装订票据并验证。重新打包后重新执行 `Pods/Sparkle/bin/sign_update <最终 ZIP>`，使用最终签名和文件长度。对包含最终应用的两个 DMG 分别进行公证、装订和验证。在干净环境中挂载镜像并测试安装。发布四个附件后，以实际标签和文件名校对下载地址。两个架构共用更新源，清单使用通用包，Apple Silicon 包可单独下载。预发行版本更新 [testing.xml](../Updates/testing.xml)，稳定版本同步更新 [stable.xml](../Updates/stable.xml) 和测试版清单。
+脚本只在本机打包。发布前对两份最终应用完成实测，分别提交 Apple 公证、装订票据并验证。重新打包后重新执行 `Pods/Sparkle/bin/sign_update <最终 ZIP>`，使用最终签名和文件长度。对包含最终应用的两个 DMG 分别进行公证、装订和验证。在干净环境中挂载镜像并测试安装。发布四个附件后，以实际标签和文件名校对下载地址。两个架构共用更新源，清单使用通用包，Apple 芯片专用包可单独下载。使用当前更新源升级专用包时，Sparkle 会安装通用包，行索引随之切换到 Foundation。预发行版本更新 [testing.xml](../Updates/testing.xml)，稳定版本同步更新 [stable.xml](../Updates/stable.xml) 和测试版清单。

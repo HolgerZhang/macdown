@@ -24,7 +24,7 @@ Choose System to update open documents when macOS changes appearance. Configure 
 | --- | --- |
 | Show the outline | Click the sidebar button on the left of the toolbar or press ⌃⌘S, then select a heading. Click again to hide the sidebar |
 | Browse a folder | Choose File → Open Folder or select Files in the sidebar |
-| Go to a source line | Press ⌘L and type a line number. Soft wraps do not count |
+| Go to a source line | Press ⌘L to see the current line and total count. Enter a line number and press Return to jump, or Esc to cancel. Soft wraps do not count |
 | Search the preview | Press ⇧⌘F. Return finds the next match, ⇧Return the previous one. Press Esc or click Done to close search and clear the highlight |
 | Zoom this document | ⌥⌘= zooms in, ⌥⌘- zooms out and ⌥⌘0 restores actual size |
 

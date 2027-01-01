@@ -10,6 +10,12 @@
 + (NSData *)exportDataAndReturnError:(NSError **)error;
 + (BOOL)importData:(NSData *)data error:(NSError **)error;
 @end
+@interface MPLineIndex : NSObject
+@property (nonatomic, readonly) NSInteger count;
+- (instancetype)initWithText:(NSString *)text;
+- (NSInteger)offsetAt:(NSInteger)line;
+- (NSInteger)lineContaining:(NSInteger)position;
+@end
 @interface MPTableEditor : NSObject
 @property (nonatomic, readonly) BOOL editing;
 - (instancetype)initWithEditor:(NSTextView *)editor;
@@ -62,6 +68,7 @@
 @end
 
 @interface MPDocument (MPPreviewTesting)
+- (void)goToSourceLine:(id)sender;
 - (void)toggleLineNumbers:(id)sender;
 - (void)toggleInvisibles:(id)sender;
 - (void)zoomDocumentIn:(id)sender;
@@ -1855,6 +1862,98 @@
     XCTAssertEqualObjects([self evaluate:@"Array.from(document.querySelectorAll('h1 span[id],h2 span[id]'), e=>e.id)"],
         (@[@"fn1-heading",@"fn1-heading-1",@"fnref1-2-heading",@"toc_0-heading",@"a",@"a-1",@"a-2"]));
     XCTAssertEqualObjects([self evaluate:@"const ids=Array.from(document.querySelectorAll('[id]'),e=>e.id); new Set(ids).size===ids.length"], @YES);
+}
+
+- (void)testSourceLineIndexMatchesNSString
+{
+    NSString *prefix = [@"x" stringByPaddingToLength:8191 withString:@"x" startingAtIndex:0];
+    NSString *dense = [@"\n" stringByPaddingToLength:16385 withString:@"\n" startingAtIndex:0];
+    NSArray *samples = @[@"", @"尾行", @"\r", @"\n\n", @"一😀\r\nB\rC\n\u2028\u2029\xc2\x85" @"D\v\f",
+                         [prefix stringByAppendingString:@"\r\n# 第二行\n"],
+                         [prefix stringByAppendingString:@"\rX"],
+                         [prefix stringByAppendingString:@"😀\r\n末尾"], dense];
+    for (NSString *text in samples) {
+        MPLineIndex *index = [[MPLineIndex alloc] initWithText:text];
+        NSUInteger start = 0, end = 0, content = 0;
+        NSInteger line = 0;
+        while (start < text.length) {
+            [text getLineStart:NULL end:&end contentsEnd:&content forRange:NSMakeRange(start,0)];
+            XCTAssertEqual([index offsetAt:line], start);
+            XCTAssertEqual([index lineContaining:start], line);
+            XCTAssertEqual([index lineContaining:end - 1], line);
+            if (end > content) line++;
+            start = end;
+        }
+        XCTAssertEqual(index.count, line + 1);
+        XCTAssertEqual([index lineContaining:text.length], line);
+        if (end == 0 || end > content) XCTAssertEqual([index offsetAt:line], text.length);
+        XCTAssertEqual([index offsetAt:-1], NSNotFound);
+        XCTAssertEqual([index offsetAt:index.count], NSNotFound);
+    }
+}
+
+- (void)testSourceLineIndexAfterEdits
+{
+    [self openMarkdown:@"first\n😀last"];
+    MPEditorView *editor = [self.document valueForKey:@"editor"];
+    MPLineIndex *initial = editor.sourceLines;
+    XCTAssertEqual(initial, editor.sourceLines);
+    [editor insertText:@"\r\n中文\n" replacementRange:NSMakeRange(5,1)];
+    XCTAssertNotEqual(initial, editor.sourceLines);
+    XCTAssertTrue([editor goToLine:3]);
+    XCTAssertEqual(editor.selectedRange.location,10u);
+    [editor.undoManager undo];
+    XCTAssertTrue([editor goToLine:2]);
+    XCTAssertEqual(editor.selectedRange.location,6u);
+    [editor.undoManager redo];
+    XCTAssertTrue([editor goToLine:3]);
+    XCTAssertEqual(editor.selectedRange.location,10u);
+    editor.string = @"\r\n";
+    XCTAssertEqual(editor.sourceLines.count,2);
+    XCTAssertTrue([editor goToLine:2]);
+    XCTAssertEqual(editor.selectedRange.location,2u);
+}
+
+- (void)testGoToLineSheet
+{
+    [self openMarkdown:@"一😀\r\nTwo\n"];
+    NSWindow *window = self.document.windowForSheet;
+    MPEditorView *editor = [self.document valueForKey:@"editor"];
+    [self.document toggleEditorPane:nil];
+    @try {
+        [window orderBack:nil];
+        [self.document goToSourceLine:nil];
+        [self waitUntil:^BOOL{ return window.attachedSheet.contentView != nil; }];
+        NSWindow *sheet = window.attachedSheet;
+        XCTAssertTrue(([@[@"Go to Line",@"跳转到行"] containsObject:sheet.title]));
+        [self waitUntil:^BOOL{ return [sheet.firstResponder isKindOfClass:NSTextView.class]; }];
+        NSTextView *field = (NSTextView *)sheet.firstResponder;
+        if (![field isKindOfClass:NSTextView.class]) return;
+        void (^submit)(NSString *) = ^(NSString *value) {
+            [field insertText:value replacementRange:NSMakeRange(0,field.string.length)];
+            [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.05]];
+            NSEvent *key = [NSEvent keyEventWithType:NSEventTypeKeyDown location:NSZeroPoint
+                modifierFlags:0 timestamp:0 windowNumber:sheet.windowNumber context:nil
+                characters:@"\r" charactersIgnoringModifiers:@"\r" isARepeat:NO keyCode:36];
+            [sheet performKeyEquivalent:key];
+        };
+        submit(@"4");
+        XCTAssertEqual(window.attachedSheet, sheet);
+        XCTAssertFalse(self.document.editorVisible);
+        submit(@"2");
+        [self waitUntil:^BOOL{ return !window.attachedSheet; }];
+        XCTAssertTrue(self.document.editorVisible);
+        XCTAssertEqual(editor.selectedRange.location,5u);
+        [self.document goToSourceLine:nil];
+        [self waitUntil:^BOOL{ return [window.attachedSheet.firstResponder isKindOfClass:NSTextView.class]; }];
+        NSWindow *second = window.attachedSheet;
+        NSEvent *escape = [NSEvent keyEventWithType:NSEventTypeKeyDown location:NSZeroPoint
+            modifierFlags:0 timestamp:0 windowNumber:second.windowNumber context:nil
+            characters:@"\033" charactersIgnoringModifiers:@"\033" isARepeat:NO keyCode:53];
+        [second performKeyEquivalent:escape];
+        [self waitUntil:^BOOL{ return !window.attachedSheet; }];
+        XCTAssertEqual(editor.selectedRange.location,5u);
+    } @finally { if (window.attachedSheet) [window endSheet:window.attachedSheet]; }
 }
 
 - (void)testSidebarLayoutAndScrollPosition

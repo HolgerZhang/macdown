@@ -40,6 +40,8 @@ xcodebuild -workspace MacDown.xcworkspace -scheme MacDown \
 
 The app is at `Build/DerivedData/Build/Products/Release/MacDown+.app`. Open `MacDown.xcworkspace` and select the `MacDown` scheme for development. Xcode calls Make to generate the parser and GitHub stylesheet. If Xcode’s PATH omits Node.js, run `make -C Tools/GitHub-style-generator` in Terminal first.
 
+Default builds use Foundation for source line numbers. The dedicated Apple silicon package uses Rust. See the [pilot instructions](docs/modernization.en.md#rust-and-swiftui-pilot) to build and test it separately.
+
 Run tests on Apple Silicon and inspect the binary and CLI version.
 
 ```sh

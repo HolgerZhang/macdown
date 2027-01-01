@@ -104,6 +104,18 @@ def package_installer(app, info, image, identity, arm_only):
     run('codesign', '--verify', '--strict', image)
 
 
+def build_app(derived, arm_only):
+    # The Apple silicon build includes a Rust object absent from both Universal slices.
+    run(XCODEBUILD, '-workspace', 'MacDown.xcworkspace', '-scheme', 'MacDown',
+        '-configuration', 'Release', '-destination', 'generic/platform=macOS',
+        '-derivedDataPath', derived, 'ONLY_ACTIVE_ARCH=NO',
+        'ARCHS=arm64' if arm_only else 'ARCHS=arm64 x86_64',
+        'MP_RUST_INDEX=YES' if arm_only else 'MP_RUST_INDEX=NO', 'build')
+    source = derived / 'Build/Products/Release/MacDown+.app'
+    with (source / 'Contents/Info.plist').open('rb') as f:
+        return source, plistlib.load(f)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--identity', default='Developer ID Application',
@@ -111,13 +123,11 @@ def main():
     args = parser.parse_args()
     os.chdir(ROOT_DIR)
     build = Path('Build')
-    derived = build / 'DerivedData'
-    run(XCODEBUILD, '-workspace', 'MacDown.xcworkspace', '-scheme', 'MacDown',
-        '-configuration', 'Release', '-destination', 'generic/platform=macOS',
-        '-derivedDataPath', derived, 'build')
-    source = derived / 'Build/Products/Release/MacDown+.app'
-    with (source / 'Contents/Info.plist').open('rb') as f:
-        info = plistlib.load(f)
+    source, info = build_app(build / 'DerivedData', arm_only=False)
+    arm_source, arm_info = build_app(build / 'DerivedData-arm64', arm_only=True)
+    for key in ('CFBundleVersion', 'MPDisplayVersion', 'CFBundleIdentifier', 'SUPublicEDKey'):
+        if info[key] != arm_info[key]:
+            parser.error(f'两份应用的 {key} 不一致，请重新构建。')
     version = info['MPDisplayVersion']
     output = build / version
     archive = build / f'MacDownPlus-{version}-universal.zip'
@@ -139,12 +149,12 @@ def main():
         signer = sparkle / 'sign_update'
         signature = package_app(source, staging / source.name, Path(tmp) / archive.name,
                                 args.identity, signer, arm_only=False)
-        arm_signature = package_app(source, staging / 'arm64' / source.name,
+        arm_signature = package_app(arm_source, staging / 'arm64' / source.name,
                                     Path(tmp) / arm_archive.name, args.identity,
                                     signer, arm_only=True)
         package_installer(staging / source.name, info, Path(tmp) / image.name,
                           args.identity, arm_only=False)
-        package_installer(staging / 'arm64' / source.name, info, Path(tmp) / arm_image.name,
+        package_installer(staging / 'arm64' / source.name, arm_info, Path(tmp) / arm_image.name,
                           args.identity, arm_only=True)
         staging.rename(output)
         for package in packages:

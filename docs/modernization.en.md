@@ -35,6 +35,28 @@ Run `pod install --deployment` and `MPPreviewTests`. Check selection deletion an
 
 To check the layout menu, open both guides in wide and narrow windows. In a long document, leave the insertion point at the end, scroll to the top, then open, widen and close the sidebar. Check the first line, preview position and insertion point. Finally, drag two images into a saved document, check that the relative paths resolve, then undo once to remove both references.
 
+## Rust and SwiftUI pilot
+
+Press ⌘L to see the current line and total line count in a SwiftUI sheet. Enter a valid line number and press Return to jump, or press Esc to cancel. A confirmed jump from preview-only mode reveals the editor. Both builds work the same way.
+
+The [gutter](../MacDown/Code/Document/MPEditing.m) and the sheet share a [source line index](../MacDown/Code/Document/MPLineIndex.swift). AppKit handles documents, input, selections and undo. The editor builds the index on demand and invalidates it on text changes. A jump uses an array lookup. The gutter finds the first visible line by binary search.
+
+- The Apple silicon package enables `MP_RUST_INDEX=YES`. The [Rust function](../MacDown/Code/Rust/line_index.rs) borrows up to 8,192 UTF-16 code units at a time and returns offsets following line breaks. Swift owns the buffers and keeps CRLF pairs together. Empty documents have one line. A final newline adds an empty line.
+- Default development builds and both slices of the Universal package use Foundation’s `NSString.getLineStart` and require no Rust toolchain. We plan to retire Universal downloads after macOS 28 ships.
+
+Follow the [build instructions](../README.en.md) on a Mac with Apple silicon. For the dedicated package, install `rustc` with Rust 2021 support and the `aarch64-apple-darwin` target. Set the Xcode build setting `RUSTC` to use a specific compiler path. Run the Rust unit tests and both sets of app tests below. Check Chinese text, emoji, line breaks across blocks, line numbers after editing and undo, and Return and Escape from preview-only mode.
+
+```sh
+mkdir -p Build
+rustc --edition=2021 --test MacDown/Code/Rust/line_index.rs -o Build/line-index-tests
+Build/line-index-tests
+for mode in NO YES; do
+  xcodebuild -workspace MacDown.xcworkspace -scheme MacDown \
+    -configuration Debug -destination 'platform=macOS,arch=arm64' \
+    -derivedDataPath "Build/Index-$mode" ARCHS=arm64 MP_RUST_INDEX="$mode" test
+done
+```
+
 ## 26.12.31 integration and checks
 
 | Community work | MacDown+ implementation |
@@ -108,7 +130,7 @@ Build/installer-test "Build/$version/arm64/MacDown+.app"
 
 The app and installer share [AppIcon.icon](../MacDown/AppIcon.icon). Use [Apple Icon Composer](https://developer.apple.com/documentation/xcode/creating-your-app-icon-using-icon-composer) to edit the two SVG layers in one group, the M and the plus sign with a pointed lower tip. Check light, dark and small previews after changes. Xcode and the installer packaging script each compile the icon into appearance variants and an ICNS for older systems.
 
-On a maintainer’s Mac configured with a Developer ID Application certificate and the project’s Sparkle signing key, run `python3 Tools/build_for_release.py`. Use `--identity` with the full certificate name if multiple identities are available. The script builds a universal app and creates the Apple Silicon variant by retaining arm64 from that build. It signs each app from the innermost components outward, creates ZIP archives and signs each archive separately with Sparkle. For each architecture the script builds an installer, embeds the corresponding signed app and signs both the installer and the read-only disk image.
+On a maintainer’s Mac configured with a Developer ID Application certificate and the project’s Sparkle signing key, run `python3 Tools/build_for_release.py`. Use `--identity` with the full certificate name if multiple identities are available. The script builds the Universal and Apple silicon apps separately. The latter requires the [Rust toolchain](#rust-and-swiftui-pilot). It checks that both apps have the same version, bundle identifier and update public key before signing. It signs each app from the innermost components outward, creates ZIP archives and signs each archive separately with Sparkle. For each architecture the script builds an installer, embeds the corresponding signed app and signs both the installer and the read-only disk image.
 
 | Archive | Architectures | Local app |
 | --- | --- | --- |
@@ -130,4 +152,4 @@ do
 done
 ```
 
-The script packages locally. Before releasing, test both final apps, submit each to Apple for notarization and staple and validate the tickets. After repackaging, rerun `Pods/Sparkle/bin/sign_update <final ZIP>` for each archive and use the final signature and length. Notarize, staple and validate each DMG containing the final app. Mount and test the installers in a clean environment. Once all four assets are uploaded, check the actual tag and filenames in the download URL. Both architectures share a feed, so use the universal ZIP for updates and offer the arm64 ZIP as a separate download. Update [testing.xml](../Updates/testing.xml) for a pre-release and both [stable.xml](../Updates/stable.xml) and the testing feed for a stable release.
+The script packages locally. Before releasing, test both final apps, submit each to Apple for notarization and staple and validate the tickets. After repackaging, rerun `Pods/Sparkle/bin/sign_update <final ZIP>` for each archive and use the final signature and length. Notarize, staple and validate each DMG containing the final app. Mount and test the installers in a clean environment. Once all four assets are uploaded, check the actual tag and filenames in the download URL. Both architectures share a feed, so use the universal ZIP for updates and offer the arm64 ZIP as a separate download. An in-app update from this feed replaces the dedicated build with the Universal app and switches line indexing to Foundation. Update [testing.xml](../Updates/testing.xml) for a pre-release and both [stable.xml](../Updates/stable.xml) and the testing feed for a stable release.

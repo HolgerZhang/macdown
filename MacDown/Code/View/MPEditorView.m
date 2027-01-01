@@ -8,6 +8,7 @@
 //  Portions Copyright (c) 2026 Roberto Bissanti.
 //
 
+#import "MacDownPlus-Swift.h"
 #import "MPEditorView.h"
 #import "MPEditing.h"
 #import "MPPreferences.h"
@@ -22,7 +23,7 @@
 @interface MPEditorView ()
 
 @property NSRect contentRect;
-@property (nonatomic, strong) NSIndexSet *cachedLines;
+@property (nonatomic, strong) MPLineIndex *cachedLines;
 @property BOOL showWhitespace;
 @property CGFloat trailingHeight;
 @property BOOL performingFileDrop;
@@ -163,38 +164,23 @@ static NSString *MPDroppedImageReference(NSURL *url, NSURL *folder)
 }
 
 
-- (NSIndexSet *)sourceLines
+- (MPLineIndex *)sourceLines
 {
     if (!self.cachedLines)
-    {
-        NSMutableIndexSet *starts = [NSMutableIndexSet indexSetWithIndex:0];
-        NSString *text = self.string;
-        NSUInteger start = 0, end = 0;
-        while (start < text.length)
-        {
-            [text getLineStart:NULL end:&start contentsEnd:&end forRange:NSMakeRange(start,0)];
-            if (start > end)
-                [starts addIndex:start];
-        }
-        self.cachedLines = starts;
-    }
+        self.cachedLines = [[MPLineIndex alloc] initWithText:self.string];
     return self.cachedLines;
 }
 
 - (BOOL)goToLine:(NSInteger)number
 {
-    if (number < 1 || (NSUInteger)number > self.sourceLines.count)
+    if (number < 1)
         return NO;
-    __block NSUInteger current = 0;
-    [self.sourceLines enumerateIndexesUsingBlock:^(NSUInteger index, BOOL *stop) {
-        if (++current == (NSUInteger)number)
-        {
-            *stop = YES;
-            self.selectedRange = NSMakeRange(index,0);
-            [self scrollRangeToVisible:self.selectedRange];
-            [self.window makeFirstResponder:self];
-        }
-    }];
+    NSInteger index = [self.sourceLines offsetAt:number - 1];
+    if (index == NSNotFound)
+        return NO;
+    self.selectedRange = NSMakeRange(index,0);
+    [self scrollRangeToVisible:self.selectedRange];
+    [self.window makeFirstResponder:self];
     return YES;
 }
 

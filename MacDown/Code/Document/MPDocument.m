@@ -1335,18 +1335,11 @@ typedef NS_ENUM(NSUInteger, MPWordCountType) {
 
 - (void)goToSourceLine:(id)sender
 {
-    NSAlert *alert = [NSAlert new];
-    alert.messageText = NSLocalizedString(@"Go to Line", nil);
-    alert.informativeText = [NSString stringWithFormat:@"1 – %lu",(unsigned long)self.editor.sourceLines.count];
-    NSTextField *input = [[NSTextField alloc] initWithFrame:NSMakeRect(0,0,230,25)];
-    alert.accessoryView = input;
-    alert.window.initialFirstResponder = input;
-    [alert addButtonWithTitle:NSLocalizedString(@"Go",nil)];
-    [alert addButtonWithTitle:NSLocalizedString(@"Cancel",nil)];
-    [alert beginSheetModalForWindow:self.windowForSheet completionHandler:^(NSModalResponse response) {
-        if (response != NSAlertFirstButtonReturn) return;
+    [self.editor.sourceLines presentInWindow:self.windowForSheet
+                                    position:self.editor.selectedRange.location
+                                        jump:^(NSInteger number) {
         if (!self.editorVisible) [self toggleEditorPane:nil];
-        if (![self.editor goToLine:input.integerValue]) NSBeep();
+        if (![self.editor goToLine:number]) NSBeep();
     }];
 }
 
