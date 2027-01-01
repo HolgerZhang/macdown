@@ -2,6 +2,7 @@
 #import <WebKit/WebKit.h>
 #import <PDFKit/PDFKit.h>
 #import "MPDocument.h"
+#import "pmh_parser.h"
 #import "MPQuickLookRenderer.h"
 #import "MPExport.h"
 
@@ -1832,6 +1833,20 @@
         XCTAssertTrue(([@[@"Insert Table",@"插入表格"] containsObject:sheet.title]));
     } @finally { if (window.attachedSheet) [window endSheet:window.attachedSheet]; }
     XCTAssertEqualObjects(self.document.markdown,@"# Sheet");
+}
+
+- (void)testEditorMathHighlightingDoesNotSpanPrices
+{
+    char input[] = "Total $45, charger $15, case $25.\n\nInline $2x + 1$ and $$x^2$$.";
+    pmh_element **elements = NULL;
+    pmh_markdown_to_elements(input, pmh_EXT_NONE, &elements);
+    XCTAssertNotEqual(elements, NULL);
+    pmh_sort_elements_by_pos(elements);
+    NSMutableArray *spans = [NSMutableArray array];
+    for (pmh_element *e = elements[pmh_CODE]; e; e = e->next)
+        [spans addObject:[[NSString stringWithUTF8String:input] substringWithRange:NSMakeRange(e->pos, e->end - e->pos)]];
+    pmh_free_elements(elements);
+    XCTAssertEqualObjects(spans, (@[@"$2x + 1$", @"$$x^2$$"]));
 }
 
 - (void)testSidebarLayoutAndScrollPosition

@@ -680,7 +680,8 @@ RawNoteBlock =  ( !BlankLine OptionallyIndentedLine )+
 # so that there is no wrong highlighing within MATH
 Math = Dollar1Math | Dollar2Math
 
-Dollar1Math = < "$" ( !'$' . )+ "$" > { ADD(elem(pmh_CODE)); }
+# Inline math cannot end at the start of a second price, or cross a line.
+Dollar1Math = < "$" !Spacechar ( !'$' !Newline !(Spacechar '$') . )+ "$" ![0-9] > { ADD(elem(pmh_CODE)); }
 Dollar2Math = < "$$" (!'$' .)+ "$$" > { ADD(elem(pmh_CODE)); }
 
 %%
