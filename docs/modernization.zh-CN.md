@@ -26,6 +26,13 @@
 - **侧边栏**。用窗口左上角的按钮或 ⌃⌘S 显示大纲和文件树。拖动分隔线可以调整宽度，收起后正文会填满窗口。在同一窗口重新展开时，侧栏会保留上次的宽度和所选文件夹。
 - **正文位置**。编辑区和预览区从标题栏下方开始。显示或隐藏工具栏和预览查找栏时，正文会随可用空间调整。调整侧栏宽度时，即使光标在屏幕外，也能保持当前阅读位置。
 
+- **编辑与保存**。退格优先删除选区，连续空格只在行首按缩进删除。YAML 页头为列表或单个值时，首次保存使用正文标题。多笔美元金额之间的文字保留普通样式。复制源码时同时提供 Markdown 和纯文本。相关反馈见 [#601](https://github.com/MacDownApp/macdown/issues/601)、[#1359](https://github.com/MacDownApp/macdown/issues/1359) 和 [#1342](https://github.com/MacDownApp/macdown/issues/1342)。
+- **预览与输出**。参考 Miloš Radić 的 [#1319](https://github.com/MacDownApp/macdown/pull/1319) 和 [#1320](https://github.com/MacDownApp/macdown/pull/1320)，长链接在正文中自动换行，代码块沿用独立设置。编辑器和快速查看共用 Hoedown 3.0.7 补丁，由 CocoaPods 在安装时应用。覆盖[分段编号](https://github.com/MacDownApp/macdown/issues/1049)、[表头转义竖线](https://github.com/MacDownApp/macdown/issues/623)和[脚注重复引用](https://github.com/MacDownApp/macdown/issues/1233)。
+- **导航和表格**。目录点击与大纲共用标题定位逻辑。章节链接支持同一文档和其他本地 Markdown 文件，保留旧目录锚点。SwiftUI 表格面板通过现有编辑器一次提交修改。相关需求见 [#649](https://github.com/MacDownApp/macdown/issues/649)、[#1190](https://github.com/MacDownApp/macdown/issues/1190) 和 [#610](https://github.com/MacDownApp/macdown/issues/610)。
+- **重新导出**。参考 Adam Wulf 的 [#929](https://github.com/MacDownApp/macdown/pull/929)。每个文档只记住上一次成功的导出。复用当前 HTML 和 PDF 导出流程，写入失败时保留原记录。
+
+复测新增功能时，执行 `pod install --deployment` 后运行 `MPPreviewTests`。重点检查选区退格与撤销、非字典 YAML、表格增删和转义、带重复标题的跨文件跳转、隐藏预览时重新导出以及输出文件被其他程序替换的情况。
+
 复测时，在宽窗口和窄窗口中分别打开两份帮助文档，检查布局菜单。再打开长文档，把光标留在文末，滚回顶部后展开、拖宽并收起侧栏。检查首行、预览位置和光标。最后将两张图片拖入已保存的文档，检查相对路径能否正确显示，并用一次撤销移除两条引用。
 
 ## 26.12.31 的整合与复测

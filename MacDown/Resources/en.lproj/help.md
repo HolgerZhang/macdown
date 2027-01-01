@@ -30,6 +30,10 @@ Choose System to update open documents when macOS changes appearance. Configure 
 
 Use View to toggle line numbers and invisible characters. Synchronized scrolling in Preview & Export aligns the panes at headings and standalone images. Turn it off to scroll independently.
 
+Press ⌥⌘[ or ⌥⌘] to move to the previous or next heading. With synchronized scrolling enabled, clicking a table of contents entry also moves the editor to that heading.
+
+Use `[Trip](#trip-notes)` to link to a heading named “Trip Notes” or `[Trip](notes.md#trip-notes)` to open it in another Markdown file. Use lowercase letters and replace spaces with hyphens. Repeated headings get the suffixes `-1`, `-2` and so on.
+
 Enable external reload in General to refresh unedited files changed by another app. Local edits and text being composed are kept. Use General to export your settings and import them on another Mac. Copy custom theme and CSS files separately.
 
 ## Markdown essentials
@@ -48,6 +52,12 @@ Enable external reload in General to refresh unedited files changed by another a
 | Table | `Left \| Right` | Use `:---`, `:---:` and `---:` to align left, center and right |
 
 Leave a blank line between paragraphs. End a line with two spaces for a hard break, or enable literal newlines in Markdown settings. Wrap inline code in backticks. Use double backticks when the code itself contains a backtick. Indent a block by four spaces or one tab to show it as code.
+
+### Editing tables
+
+Click the table button in the toolbar or choose Format → Insert or Edit Table. Set the dimensions at the top and choose alignment above each column. Use the row number or column menu to insert and delete rows and columns. Place the cursor in an existing table to edit it. Press ⌘Z to undo the whole change.
+
+Copying from the editor puts both Markdown and plain text on the clipboard.
 
 ### Lists, quotes and reference links
 
@@ -110,6 +120,8 @@ Save the document first, then drag images from its folder or a subfolder to keep
 Select a Markdown file in Finder and press Space to read text, tables and tasks in Quick Look. The preview is read-only and shows image descriptions. Printing and PDF export use Page Setup margins. HTML export offers style and highlighting options. The app disables document scripts in preview. Exported HTML preserves raw HTML, so inspect unfamiliar content before opening it in a browser.
 
 Long lines in code blocks wrap when printed. Preview & Export has separate switches for wrapping in the preview, numbering PDF pages and starting each level-one heading on a new page.
+
+After exporting HTML or PDF, press ⌃⌘E or choose File → Export Again to update your last export. Each open document remembers its destination and HTML options. If the exported file moves or changes, the save panel opens again.
 
 Install `macdown` in Terminal settings. Give the output path first and the input path second. If the destination already exists, the command exits with an error.
 
