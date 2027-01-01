@@ -32,7 +32,7 @@ static void MPOutlineHeader(hoedown_buffer *output, const hoedown_buffer *conten
         static dispatch_once_t once;
         dispatch_once(&once, ^{
             links = [NSRegularExpression regularExpressionWithPattern:
-                @"<sup id=\"fnref[0-9]+\">.*?</sup>|</?a\\b[^>]*>"
+                @"<sup id=\"fnref[0-9]+(?:-[0-9]+)?\">.*?</sup>|</?a\\b[^>]*>"
                 options:NSRegularExpressionCaseInsensitive error:NULL];
         });
         NSString *title = [[NSString alloc] initWithBytes:content->data length:content->size

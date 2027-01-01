@@ -14,7 +14,7 @@ PODS:
 DEPENDENCIES:
   - GBCli (~> 1.1)
   - handlebars-objc (~> 1.4)
-  - hoedown (~> 3.0.7)
+  - hoedown (= 3.0.7)
   - JJPluralForm (~> 2.1)
   - LibYAML (~> 0.1)
   - M13OrderedDictionary (~> 1.1)
@@ -46,6 +46,6 @@ SPEC CHECKSUMS:
   PAPreferences: 9f0ffb1e67174a0df001af9d3320166ceb9ee6f5
   Sparkle: b8c9cf4ced217ffc708a1ca5f988a7ba877658db
 
-PODFILE CHECKSUM: 849b9f7a39a435fc852c5d64a21fa26b308bf49b
+PODFILE CHECKSUM: c5d6b3d23a1391a867b588265589bd92217cecc7
 
 COCOAPODS: 1.17.0

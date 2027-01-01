@@ -2,6 +2,7 @@
 #import <WebKit/WebKit.h>
 #import <PDFKit/PDFKit.h>
 #import "MPDocument.h"
+#import "MPQuickLookRenderer.h"
 #import "MPExport.h"
 
 @interface MPSettings : NSObject
@@ -1595,6 +1596,63 @@
     XCTAssertEqualObjects([self evaluate:@"let p=document.querySelector('pre');p.scrollWidth>p.clientWidth"], @YES);
     MPRenderer *renderer = [self.document valueForKey:@"renderer"];
     XCTAssertTrue([[renderer HTMLForExportWithStyles:YES highlighting:NO] containsString:@"overflow-wrap: anywhere"]);
+}
+
+- (void)testSharedListsTablesAndFootnotes
+{
+    MPPreferences *prefs = MPPreferences.sharedInstance;
+    BOOL tables = prefs.extensionTables;
+    @try {
+        prefs.extensionTables = YES;
+        NSString *text = @"# Report\n\n2. Next\n\nBetween\n\n5. Five\n6. Six\n\n"
+            @"test | P(a\\|b) | table\n--- | --- | ---\none | P(a\\|b) | three\n\n"
+            @"A[^a] and B[^a].\n\n[^a]: same note.\n";
+        NSURL *src = [self.directory URLByAppendingPathComponent:@"source.md"];
+        [self openMarkdown:text atURL:src];
+        XCTAssertEqualObjects([self evaluate:@"Array.from(document.querySelectorAll('body > ol'), x=>x.start)"], (@[@2,@5]));
+        XCTAssertEqualObjects([self evaluate:@"document.querySelectorAll('th')[1].innerText"], @"P(a|b)");
+        XCTAssertEqualObjects([self evaluate:@"document.querySelectorAll('td')[1].innerText"], @"P(a|b)");
+        XCTAssertEqualObjects([self evaluate:@"document.querySelectorAll('a[rel=footnote]').length"], @2);
+        XCTAssertEqualObjects([self evaluate:@"document.querySelectorAll('.footnotes li').length"], @1);
+        MPRenderer *renderer = [self.document valueForKey:@"renderer"];
+        NSData *ql = [MPQuickLookRenderer previewForFileAtURL:src error:NULL];
+        XCTAssertNotNil(ql);
+        for (NSString *html in @[[renderer HTMLForExportWithStyles:NO highlighting:NO],
+                                 [[NSString alloc] initWithData:ql encoding:NSUTF8StringEncoding]])
+        {
+            for (NSString *s in @[@"<ol start=\"2\">", @"<ol start=\"5\">", @"<th>P(a|b)</th>",
+                @"id=\"fnref1-2\"", @"href=\"#fnref1-2\"", @"href=\"#fnref1\""])
+                XCTAssertTrue([html containsString:s], @"%@", s);
+            XCTAssertFalse([html containsString:@"B[^a]"]);
+        }
+        NSURL *pdfURL = [self.directory URLByAppendingPathComponent:@"test.pdf"];
+        XCTestExpectation *done = [self expectationWithDescription:@"PDF"];
+        [self.document exportPDFToURL:pdfURL replaceExisting:NO completion:^(NSError *error){
+            XCTAssertNil(error);
+            [done fulfill];
+        }];
+        [self waitForExpectationsWithTimeout:15 handler:nil];
+        NSString *pdf = [[PDFDocument alloc] initWithURL:pdfURL].string;
+        XCTAssertTrue([pdf containsString:@"5. Five"]);
+        XCTAssertTrue([pdf containsString:@"6. Six"]);
+        XCTAssertFalse([pdf containsString:@"B[^a]"]);
+        XCTAssertFalse([pdf containsString:@"--- | ---"]);
+    } @finally { prefs.extensionTables = tables; }
+}
+
+- (void)testNestedOrderedListsAndEscapedLastHeader
+{
+    MPPreferences *prefs = MPPreferences.sharedInstance;
+    BOOL tables = prefs.extensionTables;
+    @try {
+        prefs.extensionTables = YES;
+        [self openMarkdown:@"0. Zero\n    8. Eight\n\nAfter\n\n| A | B\\| |\n| --- | --- |\n| x | y |\n\n"
+            @"A | B\\|\n--- | ---\nx | y\n\n```\n5. Five\n```"];
+        XCTAssertEqualObjects([self evaluate:@"Array.from(document.querySelectorAll('ol'),x=>x.start)"], (@[@0,@8]));
+        XCTAssertEqualObjects([self evaluate:@"Array.from(document.querySelectorAll('th'),x=>x.innerText)"],
+            (@[@"A",@"B|",@"A",@"B|"]));
+        XCTAssertEqualObjects([self evaluate:@"document.querySelector('pre').innerText.trim()"], @"5. Five");
+    } @finally { prefs.extensionTables = tables; }
 }
 
 - (void)testSidebarLayoutAndScrollPosition

@@ -1,0 +1,2 @@
+# Unified diff context lines preserve the indentation of the upstream C sources.
+Dependency/hoedown-3.0.7.patch whitespace=-space-before-tab,-blank-at-eol

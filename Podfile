@@ -10,7 +10,7 @@ inhibit_all_warnings!
 
 target "MacDown" do
   pod 'handlebars-objc', '~> 1.4'
-  pod 'hoedown', '~> 3.0.7', :inhibit_warnings => false
+  pod 'hoedown', '3.0.7', :inhibit_warnings => false
   pod 'JJPluralForm', '~> 2.1'
   pod 'LibYAML', '~> 0.1'
   pod 'M13OrderedDictionary', '~> 1.1'
@@ -25,7 +25,7 @@ target "MacDown" do
 end
 
 target "MacDownQuickLook" do
-  pod 'hoedown', '~> 3.0.7', :inhibit_warnings => false
+  pod 'hoedown', '3.0.7', :inhibit_warnings => false
 end
 
 target "macdown-cmd" do
@@ -33,6 +33,16 @@ target "macdown-cmd" do
 end
 
 post_install do |installer|
+  # Both the application and the Quick Look extension use the same parser.
+  patch = File.expand_path('Dependency/hoedown-3.0.7.patch', __dir__)
+  src = installer.sandbox.root.join('hoedown', 'src')
+  cmd = ['/usr/bin/patch', '-f', '-s', '-F', '0', '-p1', '-d', src.to_s, '-i', patch]
+  if system(*cmd, '-C', out: File::NULL)
+    raise 'Could not patch hoedown' unless system(*cmd)
+  elsif !system(*cmd, '-C', '-R', out: File::NULL)
+    raise 'Unexpected hoedown sources. Reinstall hoedown 3.0.7.'
+  end
+
   installer.pods_project.targets.each do |target|
     target.build_configurations.each do |config|
       config.build_settings['MACOSX_DEPLOYMENT_TARGET'] = minimum_macos

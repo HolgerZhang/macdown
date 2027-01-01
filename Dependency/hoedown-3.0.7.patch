@@ -1,0 +1,184 @@
+--- a/document.c
++++ b/document.c
+@@ -2,4 +2,5 @@
+ 
+ #include <assert.h>
++#include <limits.h>
+ #include <string.h>
+ #include <ctype.h>
+@@ -41,5 +42,5 @@
+ 	unsigned int id;
+ 
+-	int is_used;
++	unsigned int uses;
+ 	unsigned int num;
+ 
+@@ -1131,14 +1132,11 @@
+ 
+ 		/* mark footnote used */
+-		if (fr && !fr->is_used) {
++		if (fr && !fr->uses) {
+ 			if(!add_footnote_ref(&doc->footnotes_used, fr))
+ 				goto cleanup;
+-			fr->is_used = 1;
+ 			fr->num = doc->footnotes_used.count;
+-
+-			/* render */
+-			if (doc->md.footnote_ref)
+-				ret = doc->md.footnote_ref(ob, fr->num, &doc->data);
+-		}
++		}
++		if (fr && doc->md.footnote_ref)
++			ret = doc->md.footnote_ref(ob, fr->num, ++fr->uses, &doc->data);
+ 
+ 		goto cleanup;
+@@ -1978,6 +1976,22 @@
+ 	}
+ 
+-	if (doc->md.list)
+-		doc->md.list(ob, work, flags, &doc->data);
++	if (doc->md.list) {
++		unsigned int start = 1;
++		if (flags & HOEDOWN_LIST_ORDERED) {
++			size_t k = 0;
++			while (k < size && data[k] == ' ') k++;
++			start = 0;
++			while (k < size && data[k] >= '0' && data[k] <= '9') {
++				/* Keep the default for numbers outside the HTML integer range. */
++				unsigned int digit = data[k++] - '0';
++				if (start > (INT_MAX - digit) / 10) {
++					start = 1;
++					break;
++				}
++				start = start * 10 + digit;
++			}
++		}
++		doc->md.list(ob, work, flags, start, &doc->data);
++	}
+ 	popbuf(doc, BUFFER_BLOCK);
+ 	return i;
+@@ -2021,13 +2035,13 @@
+ /* parse_footnote_def • parse a single footnote definition */
+ static void
+-parse_footnote_def(hoedown_buffer *ob, hoedown_document *doc, unsigned int num, uint8_t *data, size_t size)
++parse_footnote_def(hoedown_buffer *ob, hoedown_document *doc, struct footnote_ref *ref)
+ {
+ 	hoedown_buffer *work = 0;
+ 	work = newbuf(doc, BUFFER_SPAN);
+ 
+-	parse_block(work, doc, data, size);
++	parse_block(work, doc, ref->contents->data, ref->contents->size);
+ 
+ 	if (doc->md.footnote_def)
+-	doc->md.footnote_def(ob, work, num, &doc->data);
++		doc->md.footnote_def(ob, work, ref->num, ref->uses, &doc->data);
+ 	popbuf(doc, BUFFER_SPAN);
+ }
+@@ -2049,5 +2063,5 @@
+ 	while (item) {
+ 		ref = item->ref;
+-		parse_footnote_def(work, doc, ref->num, ref->contents->data, ref->contents->size);
++		parse_footnote_def(work, doc, ref);
+ 		item = item->next;
+ 	}
+@@ -2298,10 +2312,6 @@
+ 	size_t i = 0, col, header_end, under_end;
+ 
+-	pipes = 0;
+-	while (i < size && data[i] != '\n')
+-		if (data[i++] == '|')
+-			pipes++;
+-
+-	if (i == size || pipes == 0)
++	while (i < size && data[i] != '\n') i++;
++	if (i == size)
+ 		return 0;
+ 
+@@ -2311,9 +2321,15 @@
+ 		header_end--;
+ 
+-	if (data[0] == '|')
+-		pipes--;
+-
+-	if (header_end && data[header_end - 1] == '|')
+-		pipes--;
++	/* Count the same separators that parse_table_row will consume. */
++	pipes = 0;
++	for (col = 0; col < header_end;) {
++		size_t len = find_emph_char(data + col, header_end - col, '|');
++		if (!len && data[col] != '|') break;
++		col += len + 1;
++		pipes++;
++	}
++	if (!pipes) return 0;
++	if (data[0] == '|') pipes--;
++	if (col == header_end) pipes--;
+ 
+ 	if (pipes < 0)
+--- a/document.h
++++ b/document.h
+@@ -104,5 +104,5 @@
+ 	void (*header)(hoedown_buffer *ob, const hoedown_buffer *content, int level, const hoedown_renderer_data *data);
+ 	void (*hrule)(hoedown_buffer *ob, const hoedown_renderer_data *data);
+-	void (*list)(hoedown_buffer *ob, const hoedown_buffer *content, hoedown_list_flags flags, const hoedown_renderer_data *data);
++	void (*list)(hoedown_buffer *ob, const hoedown_buffer *content, hoedown_list_flags flags, unsigned int start, const hoedown_renderer_data *data);
+ 	void (*listitem)(hoedown_buffer *ob, const hoedown_buffer *content, hoedown_list_flags flags, const hoedown_renderer_data *data);
+ 	void (*paragraph)(hoedown_buffer *ob, const hoedown_buffer *content, const hoedown_renderer_data *data);
+@@ -113,5 +113,5 @@
+ 	void (*table_cell)(hoedown_buffer *ob, const hoedown_buffer *content, hoedown_table_flags flags, const hoedown_renderer_data *data);
+ 	void (*footnotes)(hoedown_buffer *ob, const hoedown_buffer *content, const hoedown_renderer_data *data);
+-	void (*footnote_def)(hoedown_buffer *ob, const hoedown_buffer *content, unsigned int num, const hoedown_renderer_data *data);
++	void (*footnote_def)(hoedown_buffer *ob, const hoedown_buffer *content, unsigned int num, unsigned int uses, const hoedown_renderer_data *data);
+ 	void (*blockhtml)(hoedown_buffer *ob, const hoedown_buffer *text, const hoedown_renderer_data *data);
+ 
+@@ -130,5 +130,5 @@
+ 	int (*strikethrough)(hoedown_buffer *ob, const hoedown_buffer *content, const hoedown_renderer_data *data);
+ 	int (*superscript)(hoedown_buffer *ob, const hoedown_buffer *content, const hoedown_renderer_data *data);
+-	int (*footnote_ref)(hoedown_buffer *ob, unsigned int num, const hoedown_renderer_data *data);
++	int (*footnote_ref)(hoedown_buffer *ob, unsigned int num, unsigned int occurrence, const hoedown_renderer_data *data);
+ 	int (*math)(hoedown_buffer *ob, const hoedown_buffer *text, int displaymode, const hoedown_renderer_data *data);
+ 	int (*raw_html)(hoedown_buffer *ob, const hoedown_buffer *text, const hoedown_renderer_data *data);
+--- a/html.c
++++ b/html.c
+@@ -258,8 +258,11 @@
+ 
+ static void
+-rndr_list(hoedown_buffer *ob, const hoedown_buffer *content, hoedown_list_flags flags, const hoedown_renderer_data *data)
++rndr_list(hoedown_buffer *ob, const hoedown_buffer *content, hoedown_list_flags flags, unsigned int start, const hoedown_renderer_data *data)
+ {
+ 	if (ob->size) hoedown_buffer_putc(ob, '\n');
+-	hoedown_buffer_put(ob, (const uint8_t *)(flags & HOEDOWN_LIST_ORDERED ? "<ol>\n" : "<ul>\n"), 5);
++	if ((flags & HOEDOWN_LIST_ORDERED) && start != 1)
++		hoedown_buffer_printf(ob, "<ol start=\"%u\">\n", start);
++	else
++		hoedown_buffer_put(ob, (const uint8_t *)(flags & HOEDOWN_LIST_ORDERED ? "<ol>\n" : "<ul>\n"), 5);
+ 	if (content) hoedown_buffer_put(ob, content->data, content->size);
+ 	hoedown_buffer_put(ob, (const uint8_t *)(flags & HOEDOWN_LIST_ORDERED ? "</ol>\n" : "</ul>\n"), 6);
+@@ -512,5 +515,5 @@
+ 
+ static void
+-rndr_footnote_def(hoedown_buffer *ob, const hoedown_buffer *content, unsigned int num, const hoedown_renderer_data *data)
++rndr_footnote_def(hoedown_buffer *ob, const hoedown_buffer *content, unsigned int num, unsigned int uses, const hoedown_renderer_data *data)
+ {
+ 	size_t i = 0;
+@@ -534,4 +537,6 @@
+ 		hoedown_buffer_put(ob, content->data, i);
+ 		hoedown_buffer_printf(ob, "&nbsp;<a href=\"#fnref%d\" rev=\"footnote\">&#8617;</a>", num);
++		for (unsigned int n = 2; n <= uses; n++)
++			hoedown_buffer_printf(ob, "&nbsp;<a href=\"#fnref%u-%u\" rev=\"footnote\">&#8617;<sup>%u</sup></a>", num, n, n);
+ 		hoedown_buffer_put(ob, content->data + i, content->size - i);
+ 	} else if (content) {
+@@ -542,7 +547,10 @@
+ 
+ static int
+-rndr_footnote_ref(hoedown_buffer *ob, unsigned int num, const hoedown_renderer_data *data)
+-{
+-	hoedown_buffer_printf(ob, "<sup id=\"fnref%d\"><a href=\"#fn%d\" rel=\"footnote\">%d</a></sup>", num, num, num);
++rndr_footnote_ref(hoedown_buffer *ob, unsigned int num, unsigned int occurrence, const hoedown_renderer_data *data)
++{
++	if (occurrence > 1)
++		hoedown_buffer_printf(ob, "<sup id=\"fnref%u-%u\"><a href=\"#fn%u\" rel=\"footnote\">%u</a></sup>", num, occurrence, num, num);
++	else
++		hoedown_buffer_printf(ob, "<sup id=\"fnref%d\"><a href=\"#fn%d\" rel=\"footnote\">%d</a></sup>", num, num, num);
+ 	return 1;
+ }
