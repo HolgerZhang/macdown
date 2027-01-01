@@ -22,6 +22,7 @@ typedef struct hoedown_html_renderer_state_extra {
                                          void *owner);
     void *owner;
     struct MPOutline *outline;
+    int heading_anchors;
 
 } hoedown_html_renderer_state_extra;
 

@@ -182,6 +182,8 @@ typedef NS_ENUM(NSUInteger, MPWordCountType) {
 @property CGFloat zoom;
 @property (strong) MPNavigator *navigator;
 @property (weak) NSSplitViewItem *sidebar;
+@property (copy) NSString *pendingFragment;
+@property NSInteger currentHeading;
 @property (copy) NSArray<NSNumber *> *headingOffsets;
 @property (strong) MPPreviewSearch *searchBar;
 @property (strong) NSMutableArray<dispatch_block_t> *pendingHTML;
@@ -714,6 +716,8 @@ typedef NS_ENUM(NSUInteger, MPWordCountType) {
 {
     BOOL result = [super validateUserInterfaceItem:item];
     SEL action = item.action;
+    if (action == @selector(previousHeading:) || action == @selector(nextHeading:))
+        return self.headingOffsets.count > 0 && self.renderer.hasCurrentHTML;
     if (action == @selector(toggleLineNumbers:) || action == @selector(toggleInvisibles:))
     {
         BOOL checked = [NSUserDefaults.standardUserDefaults boolForKey:
@@ -981,7 +985,9 @@ typedef NS_ENUM(NSUInteger, MPWordCountType) {
     {
         BOOL anchor = samePage && url.fragment.length;
         decisionHandler(anchor ? WKNavigationActionPolicyAllow : WKNavigationActionPolicyCancel);
-        if (!samePage && url)
+        if (anchor && self.preferences.editorSyncScrolling)
+            [self navigateToFragment:[NSURLComponents componentsWithURL:url resolvingAgainstBaseURL:YES].fragment];
+        else if (!samePage && url)
             [self openOrCreateFileForUrl:url];
         return;
     }
@@ -1107,6 +1113,8 @@ typedef NS_ENUM(NSUInteger, MPWordCountType) {
 - (void)renderer:(MPRenderer *)renderer didProduceHTMLOutput:(NSString *)html
 {
     // 用目录作为基准地址，在只读目录和未保存的文档中也能解析相对路径。
+    self.headingOffsets = nil;
+    self.currentHeading = -1;
     self.currentBaseUrl = self.fileURL.URLByDeletingLastPathComponent
         ?: self.preferences.htmlDefaultDirectoryUrl;
     self.isPreviewReady = NO;
@@ -1363,6 +1371,7 @@ typedef NS_ENUM(NSUInteger, MPWordCountType) {
 {
     if (index < 0 || (NSUInteger)index >= self.headingOffsets.count || !self.renderer.hasCurrentHTML)
         return;
+    self.currentHeading = index;
     NSNumber *offset = self.headingOffsets[index];
     if (self.editorVisible && offset.unsignedIntegerValue < self.editor.string.length)
     {
@@ -1374,9 +1383,58 @@ typedef NS_ENUM(NSUInteger, MPWordCountType) {
     [self.preview evaluateJavaScript:js completionHandler:nil];
 }
 
+- (void)navigateToFragment:(NSString *)fragment
+{
+    if (!fragment.length) return;
+    if (!self.headingOffsets || !self.isPreviewReady || !self.renderer.hasCurrentHTML)
+    {
+        self.pendingFragment = fragment;
+        if (self.renderer && (!self.previewNavigation || !self.renderer.hasCurrentHTML))
+            [self.renderer parseAndRenderNow];
+        return;
+    }
+    self.pendingFragment = nil;
+    WKNavigation *navigation = self.previewNavigation;
+    NSString *script = @"const el = document.getElementById(fragment);"
+        @"if (!el) return -1;"
+        @"const h = el.closest('h1,h2,h3,h4,h5,h6');"
+        @"if (!h) { el.scrollIntoView(); return -1; }"
+        @"return Array.from(document.querySelectorAll('h1,h2,h3,h4,h5,h6')).indexOf(h);";
+    __weak typeof(self) weakSelf = self;
+    [self.preview callAsyncJavaScript:script arguments:@{@"fragment":fragment.precomposedStringWithCanonicalMapping}
+        inFrame:nil inContentWorld:WKContentWorld.defaultClientWorld completionHandler:^(id index, NSError *error) {
+            typeof(self) doc = weakSelf;
+            if (navigation == doc.previewNavigation && [index isKindOfClass:NSNumber.class])
+                [doc jumpToHeading:[index integerValue]];
+        }];
+}
+
+- (void)moveByHeading:(NSInteger)step
+{
+    NSInteger count = self.headingOffsets.count;
+    NSInteger next = self.currentHeading + step;
+    if (self.editorVisible)
+    {
+        NSUInteger cursor = self.editor.selectedRange.location;
+        next = step > 0 ? 0 : count - 1;
+        while (next >= 0 && next < count)
+        {
+            NSUInteger location = self.headingOffsets[next].unsignedIntegerValue;
+            if (location == NSNotFound) { next = self.currentHeading + step; break; }
+            if (step > 0 ? location > cursor : location < cursor) break;
+            next += step;
+        }
+    }
+    if (next < 0 || next >= count) { NSBeep(); return; }
+    [self jumpToHeading:next];
+}
+
+- (IBAction)previousHeading:(id)sender { [self moveByHeading:-1]; }
+- (IBAction)nextHeading:(id)sender { [self moveByHeading:1]; }
+
 - (void)updateOutline
 {
-    if (!self.navigator || self.sidebar.collapsed || !self.isPreviewReady || !self.renderer.hasCurrentHTML) return;
+    if (!self.isPreviewReady || !self.renderer.hasCurrentHTML) return;
     WKNavigation *navigation = self.previewNavigation;
     NSString *js = @"Array.from(document.querySelectorAll('h1,h2,h3,h4,h5,h6'),"
         @"e=>({title:e.textContent.trim(),level:Number(e.tagName[1])}))";
@@ -1397,7 +1455,8 @@ typedef NS_ENUM(NSUInteger, MPWordCountType) {
             for (NSUInteger i = 0; i < rows.count; ++i) [offsets addObject:@(NSNotFound)];
         }
         doc.headingOffsets = offsets;
-        [doc.navigator update:rows];
+        if (!doc.sidebar.collapsed) [doc.navigator update:rows];
+        if (doc.pendingFragment.length) [doc navigateToFragment:doc.pendingFragment];
     }];
 }
 
@@ -2200,8 +2259,14 @@ current file somewhere to enable this feature.", \
 
 - (void)openOrCreateFileForUrl:(NSURL *)url
 {
-    // Simply open the file if it is not local, or exists already.
     BOOL file = url.isFileURL;
+    NSURLComponents *parts = [NSURLComponents componentsWithURL:url resolvingAgainstBaseURL:YES];
+    NSString *fragment = parts.fragment;
+    if (file && fragment.length)
+    {
+        parts.fragment = nil;
+        url = parts.URL;
+    }
     BOOL reachable = !file || [url checkResourceIsReachableAndReturnError:NULL];
     
     // If the file is local but doesn't exist, check if a file with
@@ -2220,6 +2285,25 @@ current file somewhere to enable this feature.", \
     {
         if ([self canOpenPreviewURL:url])
         {
+            if (file && fragment.length &&
+                [@[@"md", @"markdown"] containsObject:url.pathExtension.lowercaseString])
+            {
+                if ([self.fileURL.URLByStandardizingPath isEqual:url.URLByStandardizingPath])
+                    [self navigateToFragment:fragment];
+                else
+                    [NSDocumentController.sharedDocumentController openDocumentWithContentsOfURL:url
+                        display:YES completionHandler:^(NSDocument *document, BOOL wasOpen, NSError *error) {
+                            if (error) [self presentError:error];
+                            if ([document isKindOfClass:MPDocument.class])
+                                [(MPDocument *)document navigateToFragment:fragment];
+                        }];
+                return;
+            }
+            if (file && fragment.length)
+            {
+                parts.fragment = fragment;
+                url = parts.URL;
+            }
             [[NSWorkspace sharedWorkspace] openURL:url];
             return;
         }

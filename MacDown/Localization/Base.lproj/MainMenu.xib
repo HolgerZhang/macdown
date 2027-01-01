@@ -421,6 +421,18 @@
                                     <action selector="toggleInvisibles:" target="-1" id="mDp-Nv-03B"/>
                                 </connections>
                             </menuItem>
+                            <menuItem title="Previous Heading" keyEquivalent="[" id="mdP-H1-01A">
+                                <modifierMask key="keyEquivalentModifierMask" option="YES" command="YES"/>
+                                <connections>
+                                    <action selector="previousHeading:" target="-1" id="mdP-H1-01B"/>
+                                </connections>
+                            </menuItem>
+                            <menuItem title="Next Heading" keyEquivalent="]" id="mdP-H2-01A">
+                                <modifierMask key="keyEquivalentModifierMask" option="YES" command="YES"/>
+                                <connections>
+                                    <action selector="nextHeading:" target="-1" id="mdP-H2-01B"/>
+                                </connections>
+                            </menuItem>
                             <menuItem title="Go to Line…" keyEquivalent="l" id="mDp-Nv-04A">
                                 <connections>
                                     <action selector="goToSourceLine:" target="-1" id="mDp-Nv-04B"/>

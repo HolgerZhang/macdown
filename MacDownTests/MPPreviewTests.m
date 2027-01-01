@@ -54,6 +54,9 @@
 - (void)toggleInvisibles:(id)sender;
 - (void)zoomDocumentIn:(id)sender;
 - (void)zoomDocumentActual:(id)sender;
+- (void)previousHeading:(id)sender;
+- (void)nextHeading:(id)sender;
+- (void)navigateToFragment:(NSString *)fragment;
 - (void)jumpToHeading:(NSInteger)index;
 - (void)findInPreview:(id)sender;
 - (void)reloadExternalFile;
@@ -1653,6 +1656,55 @@
             (@[@"A",@"B|",@"A",@"B|"]));
         XCTAssertEqualObjects([self evaluate:@"document.querySelector('pre').innerText.trim()"], @"5. Five");
     } @finally { prefs.extensionTables = tables; }
+}
+
+- (void)testHeadingNavigationWithoutSidebar
+{
+    MPPreferences.sharedInstance.htmlRendersTOC = YES;
+    NSString *prefix = [@"[TOC]\n\n# First\n\n[跳转](#第二章-1)\n\n" stringByPaddingToLength:2400
+        withString:@"line of text\n\n" startingAtIndex:0];
+    NSString *text = [prefix stringByAppendingString:@"\n\n## 第二章\n\nTest\n\n## 第二章\n\n# Next **Step**\n"];
+    [self openMarkdown:text];
+    NSTextView *editor = [self.document valueForKey:@"editor"];
+    editor.selectedRange = NSMakeRange(0, 0);
+    NSRange second = [text rangeOfString:@"## 第二章"];
+    NSRange third = [text rangeOfString:@"## 第二章" options:NSBackwardsSearch];
+    [self evaluate:@"document.querySelector('ul.toc a[href=\"#toc_1\"]').click()"];
+    [self waitUntil:^BOOL{ return editor.selectedRange.location == second.location; }];
+    XCTAssertGreaterThan(editor.enclosingScrollView.contentView.bounds.origin.y, 0);
+    [self evaluate:@"document.querySelector('p a').click()"];
+    [self waitUntil:^BOOL{ return editor.selectedRange.location == third.location; }];
+    [self.document previousHeading:nil];
+    XCTAssertEqual(editor.selectedRange.location, second.location);
+    [self.document nextHeading:nil];
+    XCTAssertEqual(editor.selectedRange.location, third.location);
+    XCTAssertEqualObjects([self evaluate:@"document.getElementById('next-step').parentElement.tagName"], @"H1");
+    MPRenderer *renderer = [self.document valueForKey:@"renderer"];
+    XCTAssertTrue([[renderer HTMLForExportWithStyles:NO highlighting:NO] containsString:@"id=\"第二章-1\""]);
+}
+
+- (void)testMarkdownFileLinkOpensAtHeading
+{
+    NSURL *source = [self.directory URLByAppendingPathComponent:@"source.md"];
+    NSURL *target = [self.directory URLByAppendingPathComponent:@"notes.md"];
+    NSString *text = @"# Intro\n\n## 第二章\n\n# Last\n";
+    XCTAssertTrue([text writeToURL:target atomically:YES encoding:NSUTF8StringEncoding error:nil]);
+    [self openMarkdown:@"[Notes](notes.md#第二章)\n\n[Last](notes.md#last)" atURL:source];
+    NSDocumentController *controller = NSDocumentController.sharedDocumentController;
+    @try {
+        [self evaluate:@"document.querySelector('a').click()"];
+        [self waitUntil:^BOOL{
+            NSTextView *editor = [[controller documentForURL:target] valueForKey:@"editor"];
+            return editor.selectedRange.location == [text rangeOfString:@"## 第二章"].location;
+        }];
+        NSDocument *opened = [controller documentForURL:target];
+        [self evaluate:@"document.querySelectorAll('a')[1].click()"];
+        [self waitUntil:^BOOL{
+            NSTextView *editor = [opened valueForKey:@"editor"];
+            return editor.selectedRange.location == [text rangeOfString:@"# Last"].location;
+        }];
+        XCTAssertEqual([controller documentForURL:target], opened);
+    } @finally { [[controller documentForURL:target] close]; }
 }
 
 - (void)testSidebarLayoutAndScrollPosition

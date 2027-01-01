@@ -6,9 +6,44 @@ typedef struct MPOutline {
                        const hoedown_renderer_data *);
     hoedown_renderer *toc;
     hoedown_buffer *items;
+    __unsafe_unretained NSMutableDictionary<NSString *, NSNumber *> *anchors;
     int levels[MPHeadingLevels];
     int depth;
 } MPOutline;
+
+// Keep the original toc_N links. Extra anchors use only letters, marks, digits,
+// underscores and dashes, including when the heading contains inline HTML.
+static NSString *MPHeadingAnchor(const hoedown_buffer *content, NSMutableDictionary *seen)
+{
+    if (!content || !content->size) return nil;
+    NSString *title = [[NSString alloc] initWithBytes:content->data length:content->size
+                                            encoding:NSUTF8StringEncoding];
+    if (!title) return nil;
+    static NSRegularExpression *markup, *punctuation, *reserved;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        markup = [NSRegularExpression regularExpressionWithPattern:
+            @"<sup id=\"fnref[0-9-]+\">.*?</sup>|<[^>]*>|&[#a-zA-Z0-9]+;" options:0 error:NULL];
+        punctuation = [NSRegularExpression regularExpressionWithPattern:
+            @"[^\\p{L}\\p{M}\\p{N}_ -]" options:0 error:NULL];
+        reserved = [NSRegularExpression regularExpressionWithPattern:
+            @"^(?:toc_[0-9]+|fn(?:ref)?[0-9]+(?:-[0-9]+)?)$" options:0 error:NULL];
+    });
+    NSString *plain = [markup stringByReplacingMatchesInString:title options:0
+        range:NSMakeRange(0,title.length) withTemplate:@""];
+    plain = [plain.lowercaseString.precomposedStringWithCanonicalMapping
+        stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+    NSString *base = [[punctuation stringByReplacingMatchesInString:plain options:0
+        range:NSMakeRange(0,plain.length) withTemplate:@""] stringByReplacingOccurrencesOfString:@" " withString:@"-"];
+    if (!base.length) return nil;
+    NSUInteger suffix = [seen[base] unsignedIntegerValue];
+    NSString *key = base;
+    while (seen[key] || [reserved firstMatchInString:key options:0 range:NSMakeRange(0,key.length)])
+        key = [base stringByAppendingFormat:@"-%lu",(unsigned long)++suffix];
+    seen[base] = @(suffix);
+    seen[key] = @0;
+    return key;
+}
 
 // 正文和目录共用标题回调，引用块和列表里的标题也按同一顺序编号。
 static void MPOutlineHeader(hoedown_buffer *output, const hoedown_buffer *content,
@@ -17,7 +52,18 @@ static void MPOutlineHeader(hoedown_buffer *output, const hoedown_buffer *conten
     hoedown_html_renderer_state *state = data->opaque;
     hoedown_html_renderer_state_extra *extra = state->opaque;
     MPOutline *outline = extra->outline;
-    outline->htmlHeader(output, content, level, data);
+    NSString *slug = outline->anchors ? MPHeadingAnchor(content, outline->anchors) : nil;
+    if (slug)
+    {
+        hoedown_buffer *label = hoedown_buffer_new(64);
+        hoedown_buffer_printf(label, "<span id=\"%s\"></span>", slug.UTF8String);
+        hoedown_buffer_put(label, content->data, content->size);
+        outline->htmlHeader(output, label, level, data);
+        hoedown_buffer_free(label);
+    }
+    else
+        outline->htmlHeader(output, content, level, data);
+    if (!outline->toc) return;
 
     // 跳级时按实际父标题嵌套，避免生成空列表项。
     while (outline->depth && outline->levels[outline->depth - 1] >= level)
@@ -89,13 +135,19 @@ NSString *MPHTMLFromMarkdown(NSData *input, hoedown_renderer *renderer,
     hoedown_html_renderer_state *state = renderer->opaque;
     state->opaque = &extra;
     MPOutline outline = {0};
-    if (renderTOC)
+    __attribute__((objc_precise_lifetime)) NSMutableDictionary *anchors =
+        extra.heading_anchors ? [NSMutableDictionary dictionary] : nil;
+    if (renderTOC || anchors)
     {
+        outline.anchors = anchors;
         outline.htmlHeader = renderer->header;
-        outline.toc = hoedown_html_toc_renderer_new(MPHeadingLevels);
-        outline.items = hoedown_buffer_new(1024);
         extra.outline = &outline;
         renderer->header = MPOutlineHeader;
+    }
+    if (renderTOC)
+    {
+        outline.toc = hoedown_html_toc_renderer_new(MPHeadingLevels);
+        outline.items = hoedown_buffer_new(1024);
     }
     renderer->listitem = hoedown_patch_render_listitem;
 
@@ -114,9 +166,9 @@ NSString *MPHTMLFromMarkdown(NSData *input, hoedown_renderer *renderer,
                                             encoding:NSUTF8StringEncoding];
     hoedown_buffer_free(output);
     state->opaque = NULL;
+    if (outline.htmlHeader) renderer->header = outline.htmlHeader;
     if (renderTOC)
     {
-        renderer->header = outline.htmlHeader;
         if (body)
             body = MPInsertTableOfContents(body, &outline);
         hoedown_buffer_free(outline.items);

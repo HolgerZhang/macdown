@@ -518,6 +518,7 @@ NS_INLINE hoedown_buffer *language_addition(
         hoedown_renderer *renderer = hoedown_html_renderer_new(flags, MPHeadingLevels);
         renderer->blockcode = hoedown_patch_render_blockcode;
         hoedown_html_renderer_state_extra extra = {
+            .heading_anchors = YES,
             .language_addition = language_addition, .owner = (__bridge void *)languages,
         };
         BOOL outline = toc && [markdown rangeOfString:@"[toc]"
