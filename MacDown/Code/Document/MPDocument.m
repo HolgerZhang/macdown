@@ -186,6 +186,11 @@ typedef NS_ENUM(NSUInteger, MPWordCountType) {
 @property NSInteger currentHeading;
 @property (copy) NSArray<NSNumber *> *headingOffsets;
 @property (strong) MPPreviewSearch *searchBar;
+@property (copy) NSURL *lastExportURL;
+@property (copy) NSDictionary *lastExportAttributes;
+@property BOOL lastExportPDF;
+@property BOOL lastExportStyles;
+@property BOOL lastExportHighlighting;
 @property (strong) NSMutableArray<dispatch_block_t> *pendingHTML;
 @property (strong) NSMutableArray<dispatch_block_t> *pendingPrint;
 @property BOOL scrollRefreshScheduled;
@@ -716,6 +721,14 @@ typedef NS_ENUM(NSUInteger, MPWordCountType) {
 {
     BOOL result = [super validateUserInterfaceItem:item];
     SEL action = item.action;
+    if (action == @selector(repeatExport:))
+    {
+        if ([(id)item isKindOfClass:NSMenuItem.class])
+            ((NSMenuItem *)item).title = self.lastExportURL ? [NSString stringWithFormat:
+                NSLocalizedString(@"Export Again to “%@”", nil), self.lastExportURL.lastPathComponent] :
+                NSLocalizedString(@"Export Again", nil);
+        return self.lastExportURL != nil;
+    }
     if (action == @selector(previousHeading:) || action == @selector(nextHeading:))
         return self.headingOffsets.count > 0 && self.renderer.hasCurrentHTML;
     if (action == @selector(toggleLineNumbers:) || action == @selector(toggleInvisibles:))
@@ -1519,6 +1532,64 @@ typedef NS_ENUM(NSUInteger, MPWordCountType) {
     }];
 }
 
+// Remember only successful, interactive exports for the lifetime of this document.
+static NSDictionary *MPExportAttributes(NSURL *url)
+{
+    NSURL *file = [NSURL fileURLWithPath:url.path];
+    return [file resourceValuesForKeys:@[NSURLFileResourceIdentifierKey,
+        NSURLContentModificationDateKey, NSURLFileSizeKey] error:NULL];
+}
+
+- (void)exportToURL:(NSURL *)url pdf:(BOOL)pdf styles:(BOOL)styles
+       highlighting:(BOOL)highlighting completion:(void (^)(NSError *))completion
+{
+    void (^finished)(NSError *) = ^(NSError *error) {
+        if (!error)
+        {
+            self.lastExportURL = url;
+            self.lastExportAttributes = MPExportAttributes(url);
+            self.lastExportPDF = pdf;
+            self.lastExportStyles = styles;
+            self.lastExportHighlighting = highlighting;
+        }
+        completion(error);
+    };
+    if (pdf)
+    {
+        [self exportPDFToURL:url replaceExisting:YES completion:finished];
+        return;
+    }
+    [self withCurrentHTML:^{
+        NSString *html = [self.renderer HTMLForExportWithStyles:styles highlighting:highlighting];
+        NSError *error = nil;
+        if (![html writeToURL:url atomically:YES encoding:NSUTF8StringEncoding error:&error] && !error)
+            error = [NSError errorWithDomain:NSCocoaErrorDomain code:NSFileWriteUnknownError userInfo:nil];
+        finished(error);
+    }];
+}
+
+- (BOOL)canRepeatExport
+{
+    return self.lastExportURL && ![self.lastExportURL.URLByStandardizingPath isEqual:self.fileURL.URLByStandardizingPath]
+        && [self.lastExportAttributes isEqual:MPExportAttributes(self.lastExportURL)];
+}
+
+- (IBAction)repeatExport:(id)sender
+{
+    if (!self.lastExportURL) return;
+    // Another app may have replaced the previous output. Ask through the normal save panel.
+    if (!self.canRepeatExport)
+    {
+        if (self.lastExportPDF) [self exportPdf:sender];
+        else [self exportHtml:sender];
+        return;
+    }
+    [self exportToURL:self.lastExportURL pdf:self.lastExportPDF styles:self.lastExportStyles
+        highlighting:self.lastExportHighlighting completion:^(NSError *error) {
+            if (error) [self presentError:error];
+        }];
+}
+
 - (IBAction)exportHtml:(id)sender
 {
     NSSavePanel *panel = [NSSavePanel savePanel];
@@ -1536,16 +1607,10 @@ typedef NS_ENUM(NSUInteger, MPWordCountType) {
     [panel beginSheetModalForWindow:w completionHandler:^(NSInteger result) {
         if (result != NSModalResponseOK)
             return;
-        BOOL styles = controller.stylesIncluded;
-        BOOL highlighting = controller.highlightingIncluded;
-        NSURL *url = panel.URL;
-        [self withCurrentHTML:^{
-            NSString *html = [self.renderer HTMLForExportWithStyles:styles
-                                                      highlighting:highlighting];
-            NSError *error = nil;
-            if (![html writeToURL:url atomically:YES encoding:NSUTF8StringEncoding error:&error])
-                [self presentError:error];
-        }];
+        [self exportToURL:panel.URL pdf:NO styles:controller.stylesIncluded
+            highlighting:controller.highlightingIncluded completion:^(NSError *error) {
+                if (error) [self presentError:error];
+            }];
     }];
 }
 
@@ -1562,7 +1627,7 @@ typedef NS_ENUM(NSUInteger, MPWordCountType) {
         if (result != NSModalResponseOK)
             return;
 
-        [self exportPDFToURL:panel.URL replaceExisting:YES completion:^(NSError *error) {
+        [self exportToURL:panel.URL pdf:YES styles:NO highlighting:NO completion:^(NSError *error) {
             if (error) [self presentError:error];
         }];
     }];

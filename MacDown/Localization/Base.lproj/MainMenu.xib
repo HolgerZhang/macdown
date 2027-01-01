@@ -143,6 +143,12 @@
                                     </items>
                                 </menu>
                             </menuItem>
+                            <menuItem title="Export Again" keyEquivalent="e" id="mdP-Ex-01A">
+                                <modifierMask key="keyEquivalentModifierMask" control="YES" command="YES"/>
+                                <connections>
+                                    <action selector="repeatExport:" target="-1" id="mdP-Ex-01B"/>
+                                </connections>
+                            </menuItem>
                             <menuItem isSeparatorItem="YES" id="aJh-i4-bef"/>
                             <menuItem title="Page Setup…" keyEquivalent="P" id="qIS-W8-SiK">
                                 <modifierMask key="keyEquivalentModifierMask" shift="YES" command="YES"/>

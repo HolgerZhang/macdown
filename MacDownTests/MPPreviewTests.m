@@ -54,6 +54,10 @@
 - (void)toggleInvisibles:(id)sender;
 - (void)zoomDocumentIn:(id)sender;
 - (void)zoomDocumentActual:(id)sender;
+- (void)exportToURL:(NSURL *)url pdf:(BOOL)pdf styles:(BOOL)styles
+       highlighting:(BOOL)highlighting completion:(void (^)(NSError *))completion;
+- (BOOL)canRepeatExport;
+- (void)repeatExport:(id)sender;
 - (void)previousHeading:(id)sender;
 - (void)nextHeading:(id)sender;
 - (void)navigateToFragment:(NSString *)fragment;
@@ -1705,6 +1709,53 @@
         }];
         XCTAssertEqual([controller documentForURL:target], opened);
     } @finally { [[controller documentForURL:target] close]; }
+}
+
+- (void)testRepeatExportReadsLatestEditsAndKeepsLastSuccess
+{
+    [self openMarkdown:@"# First"];
+    NSMenuItem *item = [[NSMenuItem alloc] initWithTitle:@"" action:@selector(repeatExport:) keyEquivalent:@""];
+    XCTAssertFalse([self.document validateUserInterfaceItem:item]);
+    NSURL *url = [self.directory URLByAppendingPathComponent:@"export.html"];
+    void (^save)(NSURL *,BOOL) = ^(NSURL *target, BOOL success){
+        XCTestExpectation *done = [self expectationWithDescription:@"Export"];
+        [self.document exportToURL:target pdf:NO styles:NO highlighting:NO completion:^(NSError *e) {
+            XCTAssertEqual(e == nil,success);
+            [done fulfill];
+        }];
+        [self waitForExpectationsWithTimeout:5 handler:nil];
+    };
+    save(url,YES);
+    save([self.directory URLByAppendingPathComponent:@"missing/bad.html"],NO);
+    XCTAssertTrue([self.document validateUserInterfaceItem:item]);
+    XCTAssertTrue([item.title containsString:@"export.html"]);
+    XCTAssertTrue(self.document.canRepeatExport);
+    self.document.markdown = @"# Second";
+    [self.document repeatExport:nil];
+    [self waitUntil:^BOOL{
+        return [[NSString stringWithContentsOfURL:url encoding:NSUTF8StringEncoding error:NULL] containsString:@"Second"];
+    }];
+    XCTAssertTrue(self.document.canRepeatExport);
+    XCTAssertTrue([@"Other changes" writeToURL:url atomically:YES encoding:NSUTF8StringEncoding error:NULL]);
+    XCTAssertFalse(self.document.canRepeatExport);
+}
+
+- (void)testRepeatPDFExport
+{
+    [self openMarkdown:@"# Alpha"];
+    NSURL *url = [self.directory URLByAppendingPathComponent:@"export.pdf"];
+    XCTestExpectation *done = [self expectationWithDescription:@"PDF"];
+    [self.document exportToURL:url pdf:YES styles:NO highlighting:NO completion:^(NSError *e) {
+        XCTAssertNil(e);
+        [done fulfill];
+    }];
+    [self waitForExpectationsWithTimeout:15 handler:nil];
+    XCTAssertTrue(self.document.canRepeatExport);
+    self.document.markdown = @"# Beta";
+    [self.document repeatExport:nil];
+    [self waitUntil:^BOOL{
+        return [[[PDFDocument alloc] initWithURL:url].string containsString:@"Beta"];
+    }];
 }
 
 - (void)testSidebarLayoutAndScrollPosition

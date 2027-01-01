@@ -155,3 +155,5 @@
 
 "Toggle Sidebar" = "切换侧边栏";
 "Show or hide the outline and file browser" = "显示或隐藏大纲与文件树";
+
+"Export Again to “%@”" = "重新导出到“%@”";
