@@ -20,6 +20,14 @@ The table maps each feature to the upstream implementation, local decisions and 
 
 The build also uses Keith Adler’s parser generation order from [#1385](https://github.com/MacDownApp/macdown/pull/1385). Toolbar indexing and action dispatch draw on [#1387](https://github.com/MacDownApp/macdown/pull/1387) by Pavel Polikashin, [#1377](https://github.com/MacDownApp/macdown/pull/1377) by Andrew Mavliev and [#1234](https://github.com/MacDownApp/macdown/pull/1234) by gnattu. AppKit dispatches actions with the actual sender.
 
+## Planned for 27.01.01
+
+- **Restore Editor Pane**. The user guide and contribution guide open in preview mode. Choose Restore Editor Pane from the toolbar’s Layout menu to read the source alongside the preview. In a narrow window, the command is also available through the toolbar overflow menu.
+- **Sidebar**. Use the button at the top left of the window or press ⌃⌘S to show the outline and file browser. Drag the divider to resize the sidebar. The document fills the window when the sidebar closes. Reopening it in the same window restores its width and selected folder.
+- **Reading position**. The editor and preview start below the title bar and adjust when the toolbar or preview search bar appears or disappears. Resizing the sidebar keeps your reading position even when the insertion point is offscreen.
+
+To check the layout menu, open both guides in wide and narrow windows. In a long document, leave the insertion point at the end, scroll to the top, then open, widen and close the sidebar. Check the first line, preview position and insertion point. Finally, drag two images into a saved document, check that the relative paths resolve, then undo once to remove both references.
+
 ## 26.12.31 integration and checks
 
 | Community work | MacDown+ implementation |
