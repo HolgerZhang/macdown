@@ -70,6 +70,7 @@
         [self toolbarItemWithIdentifier:@"blockquote" label:NSLocalizedString(@"Blockquote", @"Blockquote toolbar button") icon:@"text.quote" action:@selector(toggleBlockquote:)],
         [self toolbarItemWithIdentifier:@"code" label:NSLocalizedString(@"Inline Code", @"Inline code toolbar button") icon:@"chevron.left.forwardslash.chevron.right" action:@selector(toggleInlineCode:)],
         [self toolbarItemWithIdentifier:@"link" label:NSLocalizedString(@"Link", @"Link toolbar button") icon:@"link" action:@selector(toggleLink:)],
+        [self toolbarItemWithIdentifier:@"table" label:NSLocalizedString(@"Insert or Edit Table…", @"") icon:@"tablecells" action:@selector(editTable:)],
         [self toolbarItemWithIdentifier:@"image" label:NSLocalizedString(@"Image", @"Image toolbar button") icon:@"photo" action:@selector(toggleImage:)],
         [self toolbarItemWithIdentifier:@"copy-html" label:NSLocalizedString(@"Copy HTML", @"Copy HTML toolbar button") icon:@"doc.on.doc" action:@selector(copyHtml:)],
         [self toolbarItemWithIdentifier:@"comment" label:NSLocalizedString(@"Comment", @"Comment toolbar button") icon:@"text.bubble" action:@selector(toggleComment:)],

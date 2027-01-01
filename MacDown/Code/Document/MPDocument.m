@@ -721,6 +721,8 @@ typedef NS_ENUM(NSUInteger, MPWordCountType) {
 {
     BOOL result = [super validateUserInterfaceItem:item];
     SEL action = item.action;
+    if (action == @selector(editTable:))
+        return self.editorVisible && self.editor.isEditable;
     if (action == @selector(repeatExport:))
     {
         if ([(id)item isKindOfClass:NSMenuItem.class])
@@ -1631,6 +1633,12 @@ static NSDictionary *MPExportAttributes(NSURL *url)
             if (error) [self presentError:error];
         }];
     }];
+}
+
+- (IBAction)editTable:(id)sender
+{
+    if (self.editorVisible && self.editor.isEditable)
+        [[[MPTableEditor alloc] initWithEditor:self.editor] present];
 }
 
 - (IBAction)convertToH1:(id)sender

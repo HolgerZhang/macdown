@@ -23,6 +23,7 @@
 		311226FBCC01010100000005 /* MPExport.m in Sources */ = {isa = PBXBuildFile; fileRef = 311226FBCC02020200000005 /* MPExport.m */; };
 		311226FBCC01010100000004 /* MPEditing.m in Sources */ = {isa = PBXBuildFile; fileRef = 311226FBCC02020200000004 /* MPEditing.m */; };
 		311226FBCC01010100000003 /* MPNavigator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 311226FBCC02020200000003 /* MPNavigator.swift */; };
+		010127FBCC01010100000004 /* MPTableEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 010127FBCC02020200000004 /* MPTableEditor.swift */; };
 		1F0D9DAA194AC8CB008E1856 /* Credits.rtf in Resources */ = {isa = PBXBuildFile; fileRef = 1F0D9DA6194AC8CB008E1856 /* Credits.rtf */; };
 		1F0D9DAB194AC8CB008E1856 /* InfoPlist.strings in Resources */ = {isa = PBXBuildFile; fileRef = 1F0D9DA8194AC8CB008E1856 /* InfoPlist.strings */; };
 		1F0D9DAD194AC8EF008E1856 /* Images.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 1F0D9DAC194AC8EF008E1856 /* Images.xcassets */; };
@@ -250,6 +251,7 @@
 		311226FBCC02020200000005 /* MPExport.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = MPExport.m; sourceTree = "<group>"; };
 		311226FBCC02020200000004 /* MPEditing.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = MPEditing.m; sourceTree = "<group>"; };
 		311226FBCC02020200000003 /* MPNavigator.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = MPNavigator.swift; sourceTree = "<group>"; };
+		010127FBCC02020200000004 /* MPTableEditor.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = MPTableEditor.swift; sourceTree = "<group>"; };
 		1F0D9DA3194AC8B3008E1856 /* MacDown-Info.plist */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.plist.xml; path = "MacDown-Info.plist"; sourceTree = "<group>"; };
 		1F0D9DA7194AC8CB008E1856 /* en */ = {isa = PBXFileReference; lastKnownFileType = text.rtf; name = en; path = Localization/en.lproj/Credits.rtf; sourceTree = "<group>"; };
 		1F0D9DA9194AC8CB008E1856 /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = Localization/en.lproj/InfoPlist.strings; sourceTree = "<group>"; };
@@ -704,6 +706,7 @@
 				311226FBCC02020200000005 /* MPExport.m */,
 				311226FBCC02020200000004 /* MPEditing.m */,
 				311226FBCC02020200000003 /* MPNavigator.swift */,
+				010127FBCC02020200000004 /* MPTableEditor.swift */,
 				1F0D9D83194AC83C008E1856 /* MPDocument.xib */,
 			);
 			name = Document;
@@ -1489,6 +1492,7 @@
 				311226FBCC01010100000005 /* MPExport.m in Sources */,
 				311226FBCC01010100000004 /* MPEditing.m in Sources */,
 				311226FBCC01010100000003 /* MPNavigator.swift in Sources */,
+				010127FBCC01010100000004 /* MPTableEditor.swift in Sources */,
 				1F0D9D76194AC7F7008E1856 /* MPEditorPreferencesViewController.m in Sources */,
 				1F8A83621953461800B6BF69 /* pmh_parser.c in Sources */,
 				1F8A835D1953454F00B6BF69 /* HGMarkdownHighlighter.m in Sources */,

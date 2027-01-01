@@ -589,6 +589,12 @@
                                 </menu>
                             </menuItem>
                             <menuItem isSeparatorItem="YES" id="tY3-Ap-TRo"/>
+                            <menuItem title="Insert or Edit Table…" id="mdP-Tb-01A">
+                                <modifierMask key="keyEquivalentModifierMask"/>
+                                <connections>
+                                    <action selector="editTable:" target="-1" id="mdP-Tb-01B"/>
+                                </connections>
+                            </menuItem>
                             <menuItem title="Ordered List" keyEquivalent="O" id="jn0-Kb-yH7">
                                 <connections>
                                     <action selector="toggleOrderedList:" target="-1" id="K5g-7x-qoW"/>

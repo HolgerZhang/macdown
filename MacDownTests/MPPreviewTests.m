@@ -9,6 +9,17 @@
 + (NSData *)exportDataAndReturnError:(NSError **)error;
 + (BOOL)importData:(NSData *)data error:(NSError **)error;
 @end
+@interface MPTableEditor : NSObject
+@property (nonatomic, readonly) BOOL editing;
+- (instancetype)initWithEditor:(NSTextView *)editor;
+- (void)addRowAfter:(NSInteger)index;
+- (void)removeRow:(NSInteger)index;
+- (void)addColumnAfter:(NSInteger)index;
+- (void)removeColumn:(NSInteger)index;
+- (void)setCell:(NSString *)value row:(NSInteger)row column:(NSInteger)column;
+- (void)align:(NSInteger)column marker:(NSString *)marker;
+- (BOOL)apply;
+@end
 @interface MPThemes : NSObject
 + (NSString *)current:(NSInteger)index;
 + (NSArray *)highlightingNames;
@@ -1756,6 +1767,71 @@
     [self waitUntil:^BOOL{
         return [[[PDFDocument alloc] initWithURL:url].string containsString:@"Beta"];
     }];
+}
+
+- (void)testEditTablePreservesEscapesAndUndo
+{
+    NSString *source = @"Intro\n\nName | P(a\\|b)\n--- | ---:\nfoo | `a|b`\n\nEnd";
+    [self openMarkdown:source];
+    NSTextView *editor = [self.document valueForKey:@"editor"];
+    editor.selectedRange = [source rangeOfString:@"foo"];
+    MPTableEditor *model = [[MPTableEditor alloc] initWithEditor:editor];
+    XCTAssertTrue(model.editing);
+    [model addRowAfter:1];
+    [model addColumnAfter:0];
+    [model align:1 marker:@":---:"];
+    [model setCell:@"A|B" row:0 column:1];
+    [model setCell:@"中文📕" row:2 column:2];
+    [model addColumnAfter:2];
+    [model removeColumn:3];
+    [model addRowAfter:2];
+    [model removeRow:3];
+    XCTAssertTrue([model apply]);
+    XCTAssertEqualObjects(editor.string, @"Intro\n\n| Name | A\\|B | P(a\\|b) |\n| --- | :---: | ---: |\n"
+        @"| foo |  | `a|b` |\n|  |  | 中文📕 |\n\nEnd");
+    [self waitUntil:^BOOL{ return [self.document.html containsString:@"中文📕"]; }];
+    XCTAssertEqualObjects([self evaluate:@"document.querySelectorAll('th').length"], @3);
+    XCTAssertEqualObjects([self evaluate:@"document.querySelector('th:nth-child(2)').innerText"], @"A|B");
+    [editor.undoManager undo];
+    XCTAssertEqualObjects(editor.string,source);
+}
+
+- (void)testInsertTableAndStaleEditor
+{
+    [self openMarkdown:@"First\nLast"];
+    NSTextView *editor = [self.document valueForKey:@"editor"];
+    editor.selectedRange = NSMakeRange(6,0);
+    MPTableEditor *model = [[MPTableEditor alloc] initWithEditor:editor];
+    XCTAssertFalse(model.editing);
+    [model removeColumn:2];
+    [model removeRow:2];
+    [model setCell:@"Date" row:0 column:0];
+    [model setCell:@"Place" row:0 column:1];
+    XCTAssertTrue([model apply]);
+    XCTAssertEqualObjects(editor.string, @"First\n\n| Date | Place |\n| --- | --- |\n|  |  |\n\nLast");
+    XCTAssertFalse([model apply]);
+    [editor.undoManager undo];
+    XCTAssertEqualObjects(editor.string,@"First\nLast");
+}
+
+- (void)testTableToolbarOpensNativeSheet
+{
+    [self openMarkdown:@"# Sheet"];
+    NSWindow *window = self.document.windowForSheet;
+    NSToolbar *toolbar = window.toolbar;
+    NSToolbarItem *button = [toolbar.delegate toolbar:toolbar itemForItemIdentifier:@"table" willBeInsertedIntoToolbar:NO];
+    XCTAssertEqual(button.target,self.document);
+    XCTAssertNotNil(button.image);
+    @try {
+        [window orderBack:nil];
+        XCTAssertTrue([NSApp sendAction:button.action to:button.target from:button]);
+        [self waitUntil:^BOOL{ return window.attachedSheet.contentView != nil; }];
+        NSWindow *sheet = window.attachedSheet;
+        [sheet.contentView layoutSubtreeIfNeeded];
+        XCTAssertGreaterThanOrEqual(sheet.contentView.bounds.size.width,470);
+        XCTAssertTrue(([@[@"Insert Table",@"插入表格"] containsObject:sheet.title]));
+    } @finally { if (window.attachedSheet) [window endSheet:window.attachedSheet]; }
+    XCTAssertEqualObjects(self.document.markdown,@"# Sheet");
 }
 
 - (void)testSidebarLayoutAndScrollPosition

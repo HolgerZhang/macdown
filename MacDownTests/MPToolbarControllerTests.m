@@ -16,7 +16,7 @@
         space, NSToolbarToggleSidebarItemIdentifier, NSToolbarSidebarTrackingSeparatorItemIdentifier,
         @"indent-group", @"text-formatting-group", @"heading-group", space,
         @"list-group", space, @"blockquote", @"code", space, @"link",
-        @"image", space, @"copy-html", space, @"layout"
+        @"table", @"image", space, @"copy-html", space, @"layout"
     ];
     NSToolbar *toolbar = [NSToolbar new];
     NSArray *layout = [controller toolbarDefaultItemIdentifiers:toolbar];
