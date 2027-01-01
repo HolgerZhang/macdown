@@ -102,7 +102,7 @@
         @"editorSyncScrolling": @YES, @"htmlLineNumbers": @NO,
         @"editorOnRight": @NO, @"editorStyleName": @"Writer",
         @"editorInsertPrefixInBlock": @YES, @"editorAutoIncrementNumberedLists": @YES,
-        @"editorConvertTabs": @YES, @"editorSmartHome": @YES, @"editorScrollsPastEnd": @NO,
+        @"editorCompleteMatchingCharacters": @YES, @"editorConvertTabs": @YES, @"editorSmartHome": @YES, @"editorScrollsPastEnd": @NO,
         @"htmlDefaultDirectoryUrl": self.directory, @"htmlStyleName": @"GitHub2",
         @"previewZoomRelativeToBaseFontSize": @NO,
         @"editorBaseFontInfo": prefs.editorBaseFontInfo,
@@ -1539,6 +1539,62 @@
     XCTAssertNil([editor savePastedPNG:existing inFolder:self.directory error:&error]);
     XCTAssertNotNil(error);
     XCTAssertEqualObjects([files contentsOfDirectoryAtPath:self.directory.path error:nil],(@[@".assets"]));
+}
+
+- (void)testBackspaceSelectionAndIndentation
+{
+    [self openMarkdown:@"Edit"];
+    NSTextView *editor = [self.document valueForKey:@"editor"];
+    for (NSArray *item in @[@[@"()abc", @1, @3, @"(c"], @[@"()abc", @1, @0, @"abc"],
+        @[@"ab  cd", @4, @0, @"ab cd"], @[@"前文  后文", @4, @0, @"前文 后文"],
+        @[@"    cd", @4, @0, @"cd"], @[@"a\n    b", @6, @0, @"a\nb"]])
+    {
+        editor.string = item[0];
+        editor.selectedRange = NSMakeRange([item[1] unsignedIntegerValue], [item[2] unsignedIntegerValue]);
+        [editor breakUndoCoalescing];
+        [editor doCommandBySelector:@selector(deleteBackward:)];
+        XCTAssertEqualObjects(editor.string, item[3]);
+        [editor breakUndoCoalescing];
+        [editor.undoManager undo];
+        XCTAssertEqualObjects(editor.string, item[0]);
+    }
+}
+
+- (void)testNewDocumentSuggestedNameWithNonDictionaryMetadata
+{
+    [self openMarkdown:@"# Body"];
+    NSTextView *editor = [self.document valueForKey:@"editor"];
+    for (NSString *front in @[@"Notes", @"- One\n- Two", @"invalid: [", @"title: [One, Two]", @"title: Report"])
+    {
+        editor.string = [NSString stringWithFormat:@"---\n%@\n---\n\n# Body", front];
+        NSSavePanel *panel = [NSSavePanel savePanel];
+        XCTAssertTrue([self.document prepareSavePanel:panel]);
+        XCTAssertEqualObjects(panel.nameFieldStringValue, [front hasSuffix:@"Report"] ? @"Report.md" : @"Body.md");
+    }
+}
+
+- (void)testEditorCopiesBothPlainTextAndMarkdown
+{
+    [self openMarkdown:@"# Notes\n\n**中文📕**"];
+    NSTextView *editor = [self.document valueForKey:@"editor"];
+    NSString *selection = @"**中文📕**";
+    editor.selectedRange = [editor.string rangeOfString:selection];
+    NSPasteboard *board = [NSPasteboard pasteboardWithUniqueName];
+    @try {
+        XCTAssertTrue([editor writeSelectionToPasteboard:board types:editor.writablePasteboardTypes]);
+        XCTAssertEqualObjects([board stringForType:NSPasteboardTypeString], selection);
+        XCTAssertEqualObjects([board stringForType:@"net.daringfireball.markdown"], selection);
+    } @finally { [board releaseGlobally]; }
+}
+
+- (void)testLongLinksWrapWithoutWrappingCode
+{
+    NSString *word = [@"" stringByPaddingToLength:240 withString:@"abc" startingAtIndex:0];
+    [self openMarkdown:[NSString stringWithFormat:@"<https://example.com/%@>\n\n%@\n\n```\n%@\n```",word,word,word]];
+    XCTAssertEqualObjects([self evaluate:@"document.documentElement.scrollWidth <= innerWidth"], @YES);
+    XCTAssertEqualObjects([self evaluate:@"let p=document.querySelector('pre');p.scrollWidth>p.clientWidth"], @YES);
+    MPRenderer *renderer = [self.document valueForKey:@"renderer"];
+    XCTAssertTrue([[renderer HTMLForExportWithStyles:YES highlighting:NO] containsString:@"overflow-wrap: anywhere"]);
 }
 
 - (void)testSidebarLayoutAndScrollPosition

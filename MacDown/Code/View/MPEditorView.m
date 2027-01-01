@@ -309,6 +309,21 @@ static NSString *MPDroppedImageReference(NSURL *url, NSURL *folder)
     return YES;
 }
 
+- (NSArray<NSPasteboardType> *)writablePasteboardTypes
+{
+    return [[super writablePasteboardTypes] arrayByAddingObject:@"net.daringfireball.markdown"];
+}
+
+- (BOOL)writeSelectionToPasteboard:(NSPasteboard *)board type:(NSPasteboardType)type
+{
+    if ([type isEqualToString:@"net.daringfireball.markdown"])
+    {
+        NSRange range = self.selectedRange;
+        return range.length && [board setString:[self.string substringWithRange:range] forType:type];
+    }
+    return [super writeSelectionToPasteboard:board type:type];
+}
+
 - (void)paste:(id)sender
 {
     if (![self pasteImageFromPasteboard:NSPasteboard.generalPasteboard])

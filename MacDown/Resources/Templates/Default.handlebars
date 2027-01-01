@@ -7,6 +7,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
 {{#if title}}<title>{{ title }}</title>{{/if}}
 <style>
+:where(p, li, blockquote, th, td, h1, h2, h3, h4, h5, h6) { overflow-wrap: anywhere; }
+:where(pre) { overflow-wrap: normal; }
 img { max-width: 100%; }
 @media print { body { margin: 0; padding: 0; } }
 </style>

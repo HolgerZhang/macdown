@@ -247,8 +247,11 @@ static NSString * const kMPBlockquoteLinePattern = @"^(?:> ?)+";
         if (f == cs[0] && b == cs[1])
         {
             NSRange range = NSMakeRange(location - 1, 2);
-            [self shouldChangeTextInRange:range replacementString:@""];
-            [self replaceCharactersInRange:range withString:@""];
+            if ([self shouldChangeTextInRange:range replacementString:@""])
+            {
+                [self replaceCharactersInRange:range withString:@""];
+                [self didChangeText];
+            }
             return YES;
         }
     }
@@ -273,6 +276,12 @@ static NSString * const kMPBlockquoteLinePattern = @"^(?:> ?)+";
     NSUInteger lineStart = [string locationOfFirstNewlineBefore:location] + 1;
     if (location <= lineStart)
         return NO;
+    // Only trim a tab stop inside the leading indentation.
+    for (NSUInteger i = lineStart; i < location - whitespaceCount; i++)
+    {
+        unichar c = [string characterAtIndex:i];
+        if (c != ' ' && c != '\t') return NO;
+    }
 
     NSUInteger offset = (location - lineStart) % 4;
     if (offset == 0)
@@ -281,8 +290,11 @@ static NSString * const kMPBlockquoteLinePattern = @"^(?:> ?)+";
         offset = whitespaceCount;
 
     NSRange range = NSMakeRange(location - offset, offset);
-    [self shouldChangeTextInRange:range replacementString:@""];
-    [self replaceCharactersInRange:range withString:@""];
+    if ([self shouldChangeTextInRange:range replacementString:@""])
+    {
+        [self replaceCharactersInRange:range withString:@""];
+        [self didChangeText];
+    }
     return YES;
 }
 

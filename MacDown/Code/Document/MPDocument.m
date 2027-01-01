@@ -606,11 +606,9 @@ typedef NS_ENUM(NSUInteger, MPWordCountType) {
     {
         // Suggest a file name for new documents.
         NSString *fileName = self.presumedFileName;
-        if (fileName && ![fileName hasExtension:@"md"])
-        {
-            fileName = [fileName stringByAppendingPathExtension:@"md"];
-            savePanel.nameFieldStringValue = fileName;
-        }
+        if (fileName.length)
+            savePanel.nameFieldStringValue = [fileName hasExtension:@"md"] ? fileName :
+                [fileName stringByAppendingPathExtension:@"md"];
     }
     
     NSMutableOrderedSet *types = [NSMutableOrderedSet orderedSet];
@@ -857,13 +855,15 @@ typedef NS_ENUM(NSUInteger, MPWordCountType) {
 - (BOOL)textViewShouldDeleteBackward:(NSTextView *)textView
 {
     NSRange selectedRange = textView.selectedRange;
+    if (selectedRange.length || textView.hasMarkedText || !textView.isEditable)
+        return YES;
     if (self.preferences.editorCompleteMatchingCharacters)
     {
         NSUInteger location = selectedRange.location;
         if ([textView deleteMatchingCharactersAround:location])
             return NO;
     }
-    if (self.preferences.editorConvertTabs && !selectedRange.length)
+    if (self.preferences.editorConvertTabs)
     {
         NSUInteger location = selectedRange.location;
         if ([textView unindentForSpacesBefore:location])
@@ -2072,12 +2072,18 @@ typedef NS_ENUM(NSUInteger, MPWordCountType) {
     NSString *title = nil;
     NSString *string = self.editor.string;
     if (self.preferences.htmlDetectFrontMatter)
-        title = [[[string frontMatter:NULL] objectForKey:@"title"] description];
-    if (title)
-        return title;
-
-    title = string.titleString;
-    if (!title)
+    {
+        id metadata = [string frontMatter:NULL];
+        // YAML mappings can also be M13OrderedDictionary instances.
+        if ([metadata respondsToSelector:@selector(objectForKey:)])
+        {
+            id value = [metadata objectForKey:@"title"];
+            if ([value isKindOfClass:NSString.class]) title = value;
+        }
+    }
+    if (!title.length)
+        title = string.titleString;
+    if (!title.length)
         return NSLocalizedString(@"Untitled", @"default filename if no title can be determined");
 
     static NSRegularExpression *regex = nil;
