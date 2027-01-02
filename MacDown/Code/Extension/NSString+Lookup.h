@@ -8,6 +8,9 @@
 
 #import <Foundation/Foundation.h>
 
+// Headings and standalone images share scroll markers. Only headings enter the outline.
+typedef void (^MPReferenceHandler)(NSUInteger location, NSUInteger level);
+
 @interface NSString (Lookup)
 
 - (NSInteger)locationOfFirstNewlineBefore:(NSUInteger)location;
@@ -17,6 +20,10 @@
 - (NSArray *)matchesForPattern:(NSString *)pattern;
 
 - (id)frontMatter:(NSUInteger *)contentOffset;
+- (void)enumerateMarkdownReferencesWithUTF8:(NSData *)utf8
+                                    fenced:(BOOL)fenced
+                                usingBlock:(MPReferenceHandler)emit;
+- (NSString *)titleStringWithFencedCode:(BOOL)fenced;
 - (NSString *)titleString;
 
 - (BOOL)hasExtension:(NSString *)extension;

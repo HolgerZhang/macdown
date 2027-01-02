@@ -1595,7 +1595,7 @@
 {
     [self openMarkdown:@"# Body"];
     NSTextView *editor = [self.document valueForKey:@"editor"];
-    for (NSString *front in @[@"Notes", @"- One\n- Two", @"invalid: [", @"title: [One, Two]", @"title: Report"])
+    for (NSString *front in @[@"Notes", @"- One\n- Two", @"invalid: [", @"# Comment\ntags: []", @"title: [One, Two]", @"title: Report"])
     {
         editor.string = [NSString stringWithFormat:@"---\n%@\n---\n\n# Body", front];
         NSSavePanel *panel = [NSSavePanel savePanel];

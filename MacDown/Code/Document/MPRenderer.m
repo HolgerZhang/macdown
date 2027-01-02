@@ -151,79 +151,6 @@ NS_INLINE BOOL MPAreNilableStringsEqual(NSString *s1, NSString *s2)
 }
 
 
-// Headings and standalone images share scroll markers. Only headings enter the outline.
-typedef void (^MPReferenceHandler)(NSUInteger location, NSUInteger level);
-
-#if MP_RUST_INDEX
-#import "../Rust/line_index.h"
-static void MPEmitReference(void *context, size_t location, uint8_t level)
-{
-    MPReferenceHandler emit = (__bridge MPReferenceHandler)context;
-    emit(location, level);
-}
-#else
-static void MPFoundationReferences(NSString *markdown, BOOL fenced, MPReferenceHandler emit)
-{
-    static NSRegularExpression *pattern;
-    static dispatch_once_t once;
-    dispatch_once(&once, ^{
-        // 围栏、下划线式标题、井号式标题和独占一行的图片。
-        pattern = [NSRegularExpression regularExpressionWithPattern:
-            @"^(?:( {0,3}(?:`{3,}|~{3,}))(.*)|((?:=+|-+)[ \\t]*)$|"
-            @"(#{1,6})[ \\t]*[^# \\t\\r\\n]|!\\[[^\\]\\r\\n]*\\]\\(.+\\)[ \\t]*$)"
-            options:NSRegularExpressionAnchorsMatchLines error:NULL];
-    });
-    // A rule after a closing fence or a heading cannot turn that marker into a Setext title.
-    __block NSUInteger lastBlock = NSNotFound;
-    __block NSString *fence = nil;
-    [pattern enumerateMatchesInString:markdown options:0 range:NSMakeRange(0, markdown.length)
-        usingBlock:^(NSTextCheckingResult *match, NSMatchingFlags flags, BOOL *stop) {
-            NSRange marker = [match rangeAtIndex:1];
-            if (marker.length)
-            {
-                if (!fenced)
-                    return;
-                lastBlock = match.range.location;
-                NSString *prefix = [markdown substringWithRange:marker];
-                NSString *tail = [markdown substringWithRange:[match rangeAtIndex:2]];
-                if (fence)
-                {
-                    if ([prefix isEqualToString:fence] &&
-                        ![tail stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet].length)
-                        fence = nil;
-                }
-                else if (![tail containsString:[prefix substringFromIndex:prefix.length - 3]])
-                    fence = prefix;
-                return;
-            }
-            if (fence)
-                return;
-            NSUInteger start = match.range.location;
-            NSUInteger level = [match rangeAtIndex:4].length;
-            NSUInteger previousBlock = lastBlock;
-            if (level || [match rangeAtIndex:3].length)
-                lastBlock = start;
-            if ([match rangeAtIndex:3].length)
-            {
-                level = [markdown characterAtIndex:start] == '=' ? 1 : 2;
-                // 标题在分隔线的上一行。单独的水平线没有对应的标题。
-                if (!start)
-                    return;
-                NSUInteger end;
-                [markdown getLineStart:&start end:NULL contentsEnd:&end
-                              forRange:NSMakeRange(start - 1, 1)];
-                if (end <= start || start == previousBlock)
-                    return;
-                NSString *title = [markdown substringWithRange:NSMakeRange(start, end - start)];
-                if (![title stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet].length)
-                    return;
-            }
-            emit(start, level);
-        }];
-}
-#endif
-
-
 // Keep the original file links in Markdown and exported HTML. Only the preview
 // needs an inline copy because WebKit has no read access to the app cache.
 static NSString *MPPreviewBody(NSString *html)
@@ -564,11 +491,7 @@ NS_INLINE hoedown_buffer *language_addition(
             }
         };
         BOOL fenced = (extensions & HOEDOWN_EXT_FENCED_CODE) != 0;
-#if MP_RUST_INDEX
-        mp_markdown_references(utf8.bytes, utf8.length, fenced, (__bridge void *)collect, MPEmitReference);
-#else
-        MPFoundationReferences(markdown, fenced, collect);
-#endif
+        [markdown enumerateMarkdownReferencesWithUTF8:utf8 fenced:fenced usingBlock:collect];
         // 已经在执行的任务无法取消，只将最后一次编辑的结果交给预览。
         dispatch_async(dispatch_get_main_queue(), ^{
             typeof(self) strongSelf = weakSelf;

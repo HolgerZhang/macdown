@@ -172,6 +172,10 @@
     title = [string titleString];
     XCTAssertNil(title, @"Incorrect title.");
 
+    string = @"~~~md\n# Example\n~~~\n\n## Notes\n\n旅行📕\r\n===\r\n";
+    XCTAssertEqualObjects(string.titleString, @"旅行📕");
+    XCTAssertEqualObjects([string titleStringWithFencedCode:NO], @"Example");
+
     string = @"####### 123\n";
     title = [string titleString];
     XCTAssertNil(title, @"Incorrect title.");

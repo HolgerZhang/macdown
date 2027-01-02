@@ -2227,9 +2227,10 @@ static NSDictionary *MPExportAttributes(NSURL *url)
 
     NSString *title = nil;
     NSString *string = self.editor.string;
+    NSUInteger offset = 0;
     if (self.preferences.htmlDetectFrontMatter)
     {
-        id metadata = [string frontMatter:NULL];
+        id metadata = [string frontMatter:&offset];
         // YAML mappings can also be M13OrderedDictionary instances.
         if ([metadata respondsToSelector:@selector(objectForKey:)])
         {
@@ -2238,7 +2239,7 @@ static NSDictionary *MPExportAttributes(NSURL *url)
         }
     }
     if (!title.length)
-        title = string.titleString;
+        title = [[string substringFromIndex:offset] titleStringWithFencedCode:self.preferences.extensionFencedCode];
     if (!title.length)
         return NSLocalizedString(@"Untitled", @"default filename if no title can be determined");
 
