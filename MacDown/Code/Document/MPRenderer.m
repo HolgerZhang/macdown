@@ -151,8 +151,18 @@ NS_INLINE BOOL MPAreNilableStringsEqual(NSString *s1, NSString *s2)
 }
 
 
-// 和 HTML 共用后台解析时的文本快照，保存 UTF-16 偏移，避免每次滚动重新扫描文档。
-static NSIndexSet *MPScrollReferenceOffsets(NSString *markdown, NSUInteger offset, BOOL fenced)
+// Headings and standalone images share scroll markers. Only headings enter the outline.
+typedef void (^MPReferenceHandler)(NSUInteger location, NSUInteger level);
+
+#if MP_RUST_INDEX
+#import "../Rust/line_index.h"
+static void MPEmitReference(void *context, size_t location, uint8_t level)
+{
+    MPReferenceHandler emit = (__bridge MPReferenceHandler)context;
+    emit(location, level);
+}
+#else
+static void MPFoundationReferences(NSString *markdown, BOOL fenced, MPReferenceHandler emit)
 {
     static NSRegularExpression *pattern;
     static dispatch_once_t once;
@@ -160,10 +170,11 @@ static NSIndexSet *MPScrollReferenceOffsets(NSString *markdown, NSUInteger offse
         // 围栏、下划线式标题、井号式标题和独占一行的图片。
         pattern = [NSRegularExpression regularExpressionWithPattern:
             @"^(?:( {0,3}(?:`{3,}|~{3,}))(.*)|((?:=+|-+)[ \\t]*)$|"
-            @"#{1,6}[ \\t]*[^# \\t\\r\\n]|!\\[[^\\]\\r\\n]*\\]\\(.+\\)[ \\t]*$)"
+            @"(#{1,6})[ \\t]*[^# \\t\\r\\n]|!\\[[^\\]\\r\\n]*\\]\\(.+\\)[ \\t]*$)"
             options:NSRegularExpressionAnchorsMatchLines error:NULL];
     });
-    NSMutableIndexSet *positions = [NSMutableIndexSet indexSet];
+    // A rule after a closing fence or a heading cannot turn that marker into a Setext title.
+    __block NSUInteger lastBlock = NSNotFound;
     __block NSString *fence = nil;
     [pattern enumerateMatchesInString:markdown options:0 range:NSMakeRange(0, markdown.length)
         usingBlock:^(NSTextCheckingResult *match, NSMatchingFlags flags, BOOL *stop) {
@@ -172,6 +183,7 @@ static NSIndexSet *MPScrollReferenceOffsets(NSString *markdown, NSUInteger offse
             {
                 if (!fenced)
                     return;
+                lastBlock = match.range.location;
                 NSString *prefix = [markdown substringWithRange:marker];
                 NSString *tail = [markdown substringWithRange:[match rangeAtIndex:2]];
                 if (fence)
@@ -187,21 +199,29 @@ static NSIndexSet *MPScrollReferenceOffsets(NSString *markdown, NSUInteger offse
             if (fence)
                 return;
             NSUInteger start = match.range.location;
+            NSUInteger level = [match rangeAtIndex:4].length;
+            NSUInteger previousBlock = lastBlock;
+            if (level || [match rangeAtIndex:3].length)
+                lastBlock = start;
             if ([match rangeAtIndex:3].length)
             {
+                level = [markdown characterAtIndex:start] == '=' ? 1 : 2;
                 // 标题在分隔线的上一行。单独的水平线没有对应的标题。
                 if (!start)
                     return;
                 NSUInteger end;
                 [markdown getLineStart:&start end:NULL contentsEnd:&end
                               forRange:NSMakeRange(start - 1, 1)];
-                if (end <= start)
+                if (end <= start || start == previousBlock)
+                    return;
+                NSString *title = [markdown substringWithRange:NSMakeRange(start, end - start)];
+                if (![title stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet].length)
                     return;
             }
-            [positions addIndex:offset + start];
+            emit(start, level);
         }];
-    return positions;
 }
+#endif
 
 
 // Keep the original file links in Markdown and exported HTML. Only the preview
@@ -239,6 +259,8 @@ static NSString *MPPreviewBody(NSString *html)
 @interface MPRenderer ()
 
 @property (copy) NSIndexSet *scrollReferenceOffsets;
+@property (copy) NSArray<NSNumber *> *headingOffsets;
+@property (copy) NSArray<NSNumber *> *headingLevels;
 
 @property (copy) NSArray<NSString *> *currentLanguages;
 @property NSUInteger parseRevision;
@@ -523,20 +545,38 @@ NS_INLINE hoedown_buffer *language_addition(
         };
         BOOL outline = toc && [markdown rangeOfString:@"[toc]"
                                                options:NSCaseInsensitiveSearch].location != NSNotFound;
-        NSString *html = MPHTMLFromMarkdown([markdown dataUsingEncoding:NSUTF8StringEncoding],
+        NSData *utf8 = [markdown dataUsingEncoding:NSUTF8StringEncoding];
+        NSString *html = MPHTMLFromMarkdown(utf8,
             renderer, extensions, SIZE_MAX, smartypants, outline, extra);
         hoedown_html_renderer_free(renderer);
         if (front)
             html = [NSString stringWithFormat:@"%@\n%@", front, html ?: @""];
         NSString *previewBody = MPPreviewBody(html);
-        NSIndexSet *references = MPScrollReferenceOffsets(markdown, offset,
-            extensions & HOEDOWN_EXT_FENCED_CODE);
+        NSMutableIndexSet *references = [NSMutableIndexSet indexSet];
+        NSMutableArray *headings = [NSMutableArray array];
+        NSMutableArray *levels = [NSMutableArray array];
+        MPReferenceHandler collect = ^(NSUInteger location, NSUInteger level) {
+            [references addIndex:offset + location];
+            if (level && (!headings.count || [headings.lastObject unsignedIntegerValue] != offset + location))
+            {
+                [headings addObject:@(offset + location)];
+                [levels addObject:@(level)];
+            }
+        };
+        BOOL fenced = (extensions & HOEDOWN_EXT_FENCED_CODE) != 0;
+#if MP_RUST_INDEX
+        mp_markdown_references(utf8.bytes, utf8.length, fenced, (__bridge void *)collect, MPEmitReference);
+#else
+        MPFoundationReferences(markdown, fenced, collect);
+#endif
         // 已经在执行的任务无法取消，只将最后一次编辑的结果交给预览。
         dispatch_async(dispatch_get_main_queue(), ^{
             typeof(self) strongSelf = weakSelf;
             if (!strongSelf || revision != strongSelf.parseRevision)
                 return;
             strongSelf.renderedMarkdown = source;
+            strongSelf.headingOffsets = headings;
+            strongSelf.headingLevels = levels;
             strongSelf.scrollReferenceOffsets = references;
             strongSelf.currentHtml = html;
             strongSelf.previewBody = previewBody;

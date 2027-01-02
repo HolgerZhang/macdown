@@ -2048,6 +2048,57 @@
     } @finally { editor.automaticDashSubstitutionEnabled = dashes; }
 }
 
+- (void)testSourceOutlineSeparatesImageReferencesAndHeadingLevels
+{
+    NSString *text = @"---\r\ntitle: 例子📕\r\n---\r\n\r\n# 标题🙂\r\n\r\n"
+        @"![Photo](missing.png)\r\n\r\n~~~swift\r\n# ignored\r\n~~~\r\n---\r\n\r\n"
+        @"!Important\r\n---\r\n\r\n### 标题🙂\r\n";
+    [self openMarkdown:text];
+    MPRenderer *renderer = [self.document valueForKey:@"renderer"];
+    NSArray *positions = @[@([text rangeOfString:@"# 标题"].location),
+                           @([text rangeOfString:@"!Important"].location),
+                           @([text rangeOfString:@"### 标题"].location)];
+    XCTAssertEqualObjects(renderer.headingOffsets, positions);
+    XCTAssertEqualObjects(renderer.headingLevels, (@[@1, @2, @3]));
+    XCTAssertEqual(renderer.scrollReferenceOffsets.count, 4u);
+    [self waitUntil:^BOOL{ return [[self.document valueForKey:@"headingOffsets"] isEqual:positions]; }];
+    [self.document jumpToHeading:1];
+    MPEditorView *editor = [self.document valueForKey:@"editor"];
+    XCTAssertEqual(editor.selectedRange.location, [text rangeOfString:@"!Important"].location);
+}
+
+- (void)testUnmappedHTMLHeadingKeepsEditorSelection
+{
+    [self openMarkdown:@"# Markdown\n\n<h2>HTML</h2>\n"];
+    [self waitUntil:^BOOL{ return [[self.document valueForKey:@"headingOffsets"] count] == 2; }];
+    MPEditorView *editor = [self.document valueForKey:@"editor"];
+    editor.selectedRange = NSMakeRange(4,0);
+    [self.document jumpToHeading:1];
+    XCTAssertEqual(editor.selectedRange.location,4u);
+}
+
+- (void)testTypingHorizontalRuleWithSmartDashes
+{
+    [self openMarkdown:@"Paragraph\n\n"];
+    MPEditorView *editor = [self.document valueForKey:@"editor"];
+    BOOL dashes = editor.automaticDashSubstitutionEnabled;
+    @try {
+        editor.automaticDashSubstitutionEnabled = YES;
+        editor.selectedRange = NSMakeRange(editor.string.length, 0);
+        for (NSUInteger i = 0; i < 3; i++) {
+            [editor insertText:@"-" replacementRange:editor.selectedRange];
+            [editor checkTextInRange:NSMakeRange(0,editor.string.length) types:NSTextCheckingTypeDash options:@{}];
+            [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.25]];
+        }
+        [editor insertNewline:nil];
+        [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.5]];
+        XCTAssertEqualObjects(editor.string, @"Paragraph\n\n---\n");
+        [self waitUntil:^BOOL{ return [[self.document valueForKey:@"renderer"] hasCurrentHTML] &&
+            [[self.document valueForKey:@"isPreviewReady"] boolValue]; }];
+        XCTAssertEqualObjects([self evaluate:@"document.querySelectorAll('hr').length"], @1);
+    } @finally { editor.automaticDashSubstitutionEnabled = dashes; }
+}
+
 - (void)testSidebarLayoutAndScrollPosition
 {
     NSString *text = [@"# Heading\n\nA paragraph.\n\n" stringByPaddingToLength:2500

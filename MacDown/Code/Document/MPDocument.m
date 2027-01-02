@@ -1480,19 +1480,17 @@ typedef NS_ENUM(NSUInteger, MPWordCountType) {
     [self.preview evaluateJavaScript:js completionHandler:^(NSArray *rows,NSError *error) {
         typeof(self) doc = weakSelf;
         if (!doc || navigation != doc.previewNavigation || ![rows isKindOfClass:NSArray.class]) return;
-        NSMutableArray *offsets = [NSMutableArray array];
-        NSString *source = doc.renderer.renderedMarkdown;
-        [doc.renderer.scrollReferenceOffsets enumerateIndexesUsingBlock:^(NSUInteger idx, BOOL *stop) {
-            if (idx < source.length && [source characterAtIndex:idx] != '!')
-                [offsets addObject:@(idx)];
-        }];
-        // Without an exact source mapping (e.g. raw HTML) still navigate the rendered heading.
-        if (offsets.count != rows.count)
+        if (!doc.renderer.hasCurrentHTML) return;
+        // WebKit supplies the final labels after inline Markdown and HTML rendering.
+        // Do not move the insertion point if raw HTML changed the heading structure.
+        if ([doc.renderer.headingLevels isEqualToArray:[rows valueForKey:@"level"]])
+            doc.headingOffsets = doc.renderer.headingOffsets;
+        else
         {
-            [offsets removeAllObjects];
-            for (NSUInteger i = 0; i < rows.count; ++i) [offsets addObject:@(NSNotFound)];
+            NSMutableArray *unmapped = [NSMutableArray arrayWithCapacity:rows.count];
+            for (NSUInteger i = 0; i < rows.count; ++i) [unmapped addObject:@(NSNotFound)];
+            doc.headingOffsets = unmapped;
         }
-        doc.headingOffsets = offsets;
         if (!doc.sidebar.collapsed) [doc.navigator update:rows];
         if (doc.pendingFragment.length) [doc navigateToFragment:doc.pendingFragment];
     }];

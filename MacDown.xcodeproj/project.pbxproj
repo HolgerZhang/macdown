@@ -1000,7 +1000,7 @@
 			buildPhases = (
 				B4334ECDC0751C835C1600D7 /* [CP] Check Pods Manifest.lock */,
 				1F8A83B01953461800B6BF69 /* Generate Markdown Parser */,
-				020127ABCD03030300000004 /* Build ARM line index */,
+				020127ABCD03030300000004 /* Build ARM Markdown index */,
 				1FA6DE1D1941CC9E000409FB /* Sources */,
 				1FA6DE1E1941CC9E000409FB /* Frameworks */,
 				1FF16580199A6C950080D9A5 /* Fetch Prism Resources */,
@@ -1207,7 +1207,7 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXShellScriptBuildPhase section */
-		020127ABCD03030300000004 /* Build ARM line index */ = {
+		020127ABCD03030300000004 /* Build ARM Markdown index */ = {
 			isa = PBXShellScriptBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -1215,8 +1215,9 @@
 			inputPaths = (
 				"$(SRCROOT)/MacDown/Code/Rust/line_index.rs",
 				"$(SRCROOT)/Tools/build_line_index.sh",
+				"$(SRCROOT)/MacDown/Code/Rust/outline.rs",
 			);
-			name = "Build ARM line index";
+			name = "Build ARM Markdown index";
 			outputPaths = (
 				"$(DERIVED_FILE_DIR)/$(MP_INDEX_OUTPUT_$(MP_RUST_INDEX))",
 			);
@@ -2043,6 +2044,7 @@
 				PRODUCT_MODULE_NAME = MacDownPlus;
 				MP_RUST_INDEX = NO;
 				MP_INDEX_CONDITION_YES = MP_RUST_INDEX;
+				GCC_PREPROCESSOR_DEFINITIONS = "$(inherited) $(MP_INDEX_CONDITION_$(MP_RUST_INDEX))";
 				MP_INDEX_OUTPUT_NO = FoundationIndex.stamp;
 				MP_INDEX_OUTPUT_YES = MPLineBreaks.o;
 				MP_INDEX_LINK_YES = "$(DERIVED_FILE_DIR)/$(MP_INDEX_OUTPUT_YES)";
@@ -2075,6 +2077,7 @@
 				PRODUCT_MODULE_NAME = MacDownPlus;
 				MP_RUST_INDEX = NO;
 				MP_INDEX_CONDITION_YES = MP_RUST_INDEX;
+				GCC_PREPROCESSOR_DEFINITIONS = "$(inherited) $(MP_INDEX_CONDITION_$(MP_RUST_INDEX))";
 				MP_INDEX_OUTPUT_NO = FoundationIndex.stamp;
 				MP_INDEX_OUTPUT_YES = MPLineBreaks.o;
 				MP_INDEX_LINK_YES = "$(DERIVED_FILE_DIR)/$(MP_INDEX_OUTPUT_YES)";

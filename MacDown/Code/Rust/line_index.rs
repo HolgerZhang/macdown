@@ -1,6 +1,7 @@
 #![cfg_attr(not(test), no_std)]
 
 use core::slice;
+mod outline;
 
 /// Collect the positions immediately following NSString line terminators.
 ///
