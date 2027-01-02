@@ -153,6 +153,8 @@ public final class MPPreviewSearch: NSTitlebarAccessoryViewController, NSSearchF
         view = stack
     }
 
+    @objc public var isSearching: Bool { view.window != nil && !field.stringValue.isEmpty }
+
     @objc public func show(_ preview: WKWebView) {
         web = preview
         if view.window == nil { preview.window?.addTitlebarAccessoryViewController(self) }

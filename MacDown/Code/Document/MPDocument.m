@@ -2164,7 +2164,10 @@ static NSDictionary *MPExportAttributes(NSURL *url)
         document.webViewHeaderLocations = result[@"headers"];
         document.cachedPreviewContentHeight = [result[@"scrollHeight"] doubleValue];
         document.cachedPreviewVisibleHeight = [result[@"height"] doubleValue];
-        [document syncScrollers];
+        // A layout pass can finish after Find has scrolled to the first result.
+        // Keep the new metrics for the next deliberate scroll in the editor.
+        if (!document.searchBar.isSearching)
+            [document syncScrollers];
     }];
 }
 

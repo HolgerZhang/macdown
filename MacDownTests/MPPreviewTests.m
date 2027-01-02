@@ -81,6 +81,7 @@
 - (void)nextHeading:(id)sender;
 - (void)navigateToFragment:(NSString *)fragment;
 - (void)jumpToHeading:(NSInteger)index;
+- (void)invalidateScrollPositions;
 - (void)findInPreview:(id)sender;
 - (void)reloadExternalFile;
 - (IBAction)togglePreviewPane:(id)sender;
@@ -2270,8 +2271,12 @@
     field.stringValue = @"文末 macdown+";
     [search find:NO];
     [self waitUntil:^BOOL{
-        return [[self evaluate:@"window.getSelection().toString() === '文末 MacDown+' && window.scrollY > 0"] boolValue];
+        return [[self evaluate:@"window.getSelection().toString() === '文末 MacDown+'"] boolValue];
     }];
+    // Layout triggered by the new search bar can finish after the first match.
+    [self.document invalidateScrollPositions];
+    [self waitUntil:^BOOL{ return [self.document valueForKey:@"webViewHeaderLocations"] != nil; }];
+    XCTAssertTrue([[self evaluate:@"window.scrollY > 0"] boolValue]);
     field.stringValue = @"No \"match\" \\";
     [search find:NO];
     [self waitUntil:^BOOL{ return ((NSTextField *)stack.arrangedSubviews.firstObject).stringValue.length > 0; }];
