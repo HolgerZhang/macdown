@@ -628,6 +628,8 @@
         [markdown appendFormat:@"Row %02d of the export.\n\n", i];
     [markdown appendString:@"LastParagraph\n"];
     [self openMarkdown:markdown];
+    // Wait for the initial editor-to-preview scroll before positioning the PDF test.
+    [self waitUntil:^BOOL{ return [self.document valueForKey:@"webViewHeaderLocations"] != nil; }];
     [self evaluate:@"window.scrollTo(0, document.documentElement.scrollHeight)"];
     XCTAssertGreaterThan([[self evaluate:@"window.scrollY"] doubleValue], 0.0);
 
