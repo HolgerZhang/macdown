@@ -5,12 +5,21 @@
     <link>https://github.com/HolgerZhang/macdown/releases</link>
     <description>HolgerZhang/macdown (stable)</description>
     <item>
-      <title>MacDown+ 26.12.31-0d83</title>
-      <link>https://github.com/HolgerZhang/macdown/releases/tag/v26.12.31</link>
+      <title>MacDown+ 27.01.02-0d102</title>
+      <link>https://github.com/HolgerZhang/macdown/releases/tag/v27.1.2</link>
       <sparkle:minimumSystemVersion>12.0</sparkle:minimumSystemVersion>
-      <enclosure url="https://github.com/HolgerZhang/macdown/releases/download/v26.12.31/MacDownPlus-26.12.31-universal.zip"
-                 sparkle:version="1162" sparkle:shortVersionString="26.12.31-0d83"
-                 sparkle:edSignature="2szgkxZxMnj+bfuD60dvJflBIU88d2MRTMEa0UTi8UbIP5Vf8vML9WOIxPWPKa+KqgWGWkmLR6WkOtoxgPUrBA==" length="11677917" type="application/octet-stream" />
+      <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+      <enclosure url="https://github.com/HolgerZhang/macdown/releases/download/v27.1.2/MacDownPlus-27.1.2-arm64.zip"
+                 sparkle:version="1181" sparkle:shortVersionString="27.01.02-0d102"
+                 sparkle:edSignature="5FX0R3ToPounjK0f4Ls8qJDJMBTNk0Ehni/Hi7XmUu+RsFGM5LaVUdFj6MXIL8EjQ5j0IVWDDEjnOz0sCJhVAQ==" length="10558053" type="application/octet-stream" />
+    </item>
+    <item>
+      <title>MacDown+ 27.01.02-0d102</title>
+      <link>https://github.com/HolgerZhang/macdown/releases/tag/v27.1.2</link>
+      <sparkle:minimumSystemVersion>12.0</sparkle:minimumSystemVersion>
+      <enclosure url="https://github.com/HolgerZhang/macdown/releases/download/v27.1.2/MacDownPlus-27.1.2-x86_64.zip"
+                 sparkle:version="1181" sparkle:shortVersionString="27.01.02-0d102"
+                 sparkle:edSignature="f+EqDgjl3qO2o7UUxkrgh0omWB7iPZGWhkXBGJaGTH9sAVBHyhPHWahjt6a4bgOcW6GZkGjrelS9Vrtfpu9WDQ==" length="10664666" type="application/octet-stream" />
     </item>
   </channel>
 </rss>
