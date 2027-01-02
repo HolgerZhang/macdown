@@ -3,7 +3,7 @@
 "retry" = "Check Again";
 "Install MacDown+" = "Install MacDown+";
 "Apple silicon" = "Apple silicon";
-"Universal" = "Universal";
+"Intel" = "Intel";
 "%@ is already installed." = "%@ is already installed.";
 "Choose Replace to upgrade and keep your settings and themes.\nChoose Keep Both to use either version with the same settings." = "Choose Replace to upgrade and keep your settings and themes.\nChoose Keep Both to use either version with the same settings.";
 "MacDown+ will be installed in your Applications folder." = "MacDown+ will be installed in your Applications folder.";

@@ -28,7 +28,7 @@
 
 - **编辑与保存**。退格优先删除选区，连续空格只在行首按缩进删除。YAML 页头为列表或单个值时，首次保存使用正文标题。多笔美元金额之间的文字保留普通样式。复制源码时同时提供 Markdown 和纯文本。相关反馈见 [#601](https://github.com/MacDownApp/macdown/issues/601)、[#1359](https://github.com/MacDownApp/macdown/issues/1359) 和 [#1342](https://github.com/MacDownApp/macdown/issues/1342)。
 - **预览与输出**。参考 Miloš Radić 的 [#1319](https://github.com/MacDownApp/macdown/pull/1319) 和 [#1320](https://github.com/MacDownApp/macdown/pull/1320)，长链接在正文中自动换行，代码块沿用独立设置。编辑器和快速查看共用 Hoedown 3.0.7 补丁，由 CocoaPods 在安装时应用。覆盖[分段编号](https://github.com/MacDownApp/macdown/issues/1049)、[表头转义竖线](https://github.com/MacDownApp/macdown/issues/623)和[脚注重复引用](https://github.com/MacDownApp/macdown/issues/1233)。
-- **导航和表格**。目录点击与大纲共用标题定位逻辑。章节链接支持同一文档和其他本地 Markdown 文件，保留旧目录锚点。SwiftUI 表格面板通过现有编辑器一次提交修改。相关需求见 [#649](https://github.com/MacDownApp/macdown/issues/649)、[#1190](https://github.com/MacDownApp/macdown/issues/1190) 和 [#610](https://github.com/MacDownApp/macdown/issues/610)。
+- **导航和表格**。目录点击与大纲共用标题定位逻辑。章节链接支持同一文档和其他本地 Markdown 文件，保留旧目录锚点。SwiftUI 表格面板通过现有编辑器一次提交修改。启用智能破折号时，表格分隔行和单独一行的短横线保留原样。段落后留一个空行，再输入 `---` 插入水平线。相关需求见 [#649](https://github.com/MacDownApp/macdown/issues/649)、[#1190](https://github.com/MacDownApp/macdown/issues/1190) 和 [#610](https://github.com/MacDownApp/macdown/issues/610)。
 - **重新导出**。参考 Adam Wulf 的 [#929](https://github.com/MacDownApp/macdown/pull/929)。每个文档只记住上一次成功的导出。复用当前 HTML 和 PDF 导出流程，写入失败时保留原记录。
 
 复测新增功能时，执行 `pod install --deployment` 后运行 `MPPreviewTests`。重点检查选区退格与撤销、非字典 YAML、表格增删和转义、带重复标题的跨文件跳转、隐藏预览时重新导出以及输出文件被其他程序替换的情况。
@@ -42,7 +42,8 @@
 [行号栏](../MacDown/Code/Document/MPEditing.m)和跳转面板共用[源码行索引](../MacDown/Code/Document/MPLineIndex.swift)。AppKit 保留文档、输入、选区和撤销。首次访问时建立索引，修改文本后按需重建。按行号跳转直接读取数组，显示行号时用二分查找定位第一条可见行。
 
 - Apple 芯片专用包启用 `MP_RUST_INDEX=YES`。[Rust 函数](../MacDown/Code/Rust/line_index.rs)每次借用至多 8192 个 UTF-16 码元，返回每个换行符之后的位置。Swift 管理内存，保证 CRLF 留在同一个块内。空文档有一行，末尾换行会新增空行。
-- 默认开发构建与通用包使用 Foundation 的 `NSString.getLineStart`。通用包的两个架构都无需 Rust。计划在 macOS 28 正式发布后停止提供通用包。
+- Apple 芯片版的[标题索引](../MacDown/Code/Rust/outline.rs)复用渲染器的 UTF-8 文本，返回标题级别和编辑器使用的 UTF-16 位置。首次保存时优先采用 YAML 中的标题，否则按标题级别选取正文中级别最高的第一个标题。单行图片参与滚动同步，不进入大纲。大纲显示预览中的标题。标题数量或级别与源码不符时，点击只定位预览，保留编辑器选区。
+- Intel 版和默认开发构建使用 Foundation 计算行号与标题位置，无需 Rust。
 
 在搭载 Apple 芯片的 Mac 上按[构建说明](../README.md)安装依赖。测试专用包还需提供支持 Rust 2021 和 `aarch64-apple-darwin` 的 `rustc`。可通过 Xcode 构建设置 `RUSTC` 指定编译器路径。以下命令依次运行 Rust 单元测试、Foundation 版和 Rust 版的应用测试。重点检查中文、表情、跨块换行、编辑和撤销后的行号，以及预览模式下的回车和取消。
 
@@ -122,7 +123,7 @@ source Tools/utils.sh
 version=$(get_short_version)
 xcrun swiftc Tools/Installer/Install.swift Tools/Installer/Tests/main.swift \
   -o Build/installer-test
-Build/installer-test "Build/$version/MacDown+.app"
+Build/installer-test "Build/$version/x86_64/MacDown+.app"
 Build/installer-test "Build/$version/arm64/MacDown+.app"
 ```
 
@@ -130,12 +131,12 @@ Build/installer-test "Build/$version/arm64/MacDown+.app"
 
 主应用和安装程序共用 [AppIcon.icon](../MacDown/AppIcon.icon)。用 [Apple Icon Composer](https://developer.apple.com/documentation/xcode/creating-your-app-icon-using-icon-composer) 编辑同组的 M 和短尖加号两个 SVG 图层。修改后检查浅色、深色和小尺寸预览。Xcode 和安装程序的打包脚本分别编译图标，生成外观资源和兼容旧系统的 ICNS。
 
-在配置好 Developer ID Application 和项目 Sparkle 签名密钥的维护者电脑上执行 `python3 Tools/build_for_release.py`。如果有多个证书，用 `--identity` 指定完整名称。脚本分别编译通用包和 Apple 芯片专用包。后者需要[试点说明](#rust-与-swiftui-试点)中的 Rust 工具链。签名前会核对两份应用的版本、标识和更新公钥。两份应用分别从嵌套组件向外签名，创建 ZIP 并用 Sparkle 独立签名。脚本为每种架构编译安装程序，将对应的已签名应用嵌入其中，分别签名安装程序和只读 DMG。
+在配置好 Developer ID Application 和项目 Sparkle 签名密钥的维护者电脑上执行 `python3 Tools/build_for_release.py`。如果有多个证书，用 `--identity` 指定完整名称。脚本分别编译Intel 版和 Apple 芯片版。后者需要[试点说明](#rust-与-swiftui-试点)中的 Rust 工具链。签名前会核对两份应用的版本、标识和更新公钥。两份应用分别从嵌套组件向外签名，创建 ZIP 并用 Sparkle 独立签名。脚本为每种架构编译安装程序，将对应的已签名应用嵌入其中，分别签名安装程序和只读 DMG。
 
 | 包 | 可执行架构 | 本地应用路径 |
 | --- | --- | --- |
 | `Build/MacDownPlus-<version>-arm64.dmg` 和 `.zip` | Apple Silicon，arm64 | `Build/<version>/arm64/MacDown+.app` |
-| `Build/MacDownPlus-<version>-universal.dmg` 和 `.zip` | Apple Silicon 与 Intel，arm64 和 x86_64 | `Build/<version>/MacDown+.app` |
+| `Build/MacDownPlus-<version>-x86_64.dmg` 和 `.zip` | Intel，x86_64 | `Build/<version>/x86_64/MacDown+.app` |
 
 在同一提交和构建日期下检查产物。分发扩展应仅有 App Sandbox 和用户选中文件只读权限。还要将两个 ZIP 解压到不同目录，重复检查签名、架构、启动和打开文件。
 
@@ -143,7 +144,7 @@ Build/installer-test "Build/$version/arm64/MacDown+.app"
 source Tools/utils.sh
 version=$(get_short_version)
 git rev-list --count HEAD
-for app in "Build/$version/MacDown+.app" "Build/$version/arm64/MacDown+.app"
+for app in "Build/$version/x86_64/MacDown+.app" "Build/$version/arm64/MacDown+.app"
 do
     codesign --verify --deep --strict --verbose=2 "$app"
     lipo -archs "$app/Contents/MacOS/MacDown+"
@@ -152,4 +153,4 @@ do
 done
 ```
 
-脚本只在本机打包。发布前对两份最终应用完成实测，分别提交 Apple 公证、装订票据并验证。重新打包后重新执行 `Pods/Sparkle/bin/sign_update <最终 ZIP>`，使用最终签名和文件长度。对包含最终应用的两个 DMG 分别进行公证、装订和验证。在干净环境中挂载镜像并测试安装。发布四个附件后，以实际标签和文件名校对下载地址。两个架构共用更新源，清单使用通用包，Apple 芯片专用包可单独下载。使用当前更新源升级专用包时，Sparkle 会安装通用包，行索引随之切换到 Foundation。预发行版本更新 [testing.xml](../Updates/testing.xml)，稳定版本同步更新 [stable.xml](../Updates/stable.xml) 和测试版清单。
+脚本只在本机打包。发布前对两份最终应用完成实测，分别提交 Apple 公证、装订票据并验证。重新打包后重新执行 `Pods/Sparkle/bin/sign_update <最终 ZIP>`，使用最终签名和文件长度。对包含最终应用的两个 DMG 分别进行公证、装订和验证。在干净环境中挂载镜像并测试安装。发布四个附件后，以实际标签和文件名校对下载地址。每份更新清单按脚本输出顺序同时放入两个构建号相同的条目。第一个条目指向 arm64 ZIP 并设置 `<sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>`，第二个条目指向 x86_64 ZIP。预发行版本更新 [testing.xml](../Updates/testing.xml)，稳定版本同步更新 [stable.xml](../Updates/stable.xml) 和测试版清单。

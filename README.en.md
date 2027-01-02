@@ -11,7 +11,7 @@ MacDown+ is an open source Markdown editor for macOS. Write on the left and see 
 Press ⌘, for Settings. Appearance follows macOS with separate editor, preview and code themes for light and dark mode. Click the sidebar button or press ⌃⌘S for the outline or file tree. Press ⌘L to go to a line and ⇧⌘F to search the preview. The [user guide](MacDown/Resources/en.lproj/help.md) covers shortcuts, screenshots, reloading and settings transfer.
 
 - **Editing and preview**　WKWebView supports outline links, synchronized scrolling and zoom. Choose a dark editor theme independently of the preview stylesheet. With list completion enabled, press Return after `- [x] Done` to create an unchecked task.
-- **Code, math and diagrams**　Task checkboxes, math, Mermaid and Graphviz are enabled by default. You can turn them off in Markdown and Preview & Export settings. The bundled libraries work offline. Open the [diagram examples](assets/demo.md) to try them.
+- **Code, math and diagrams**　Syntax highlighting, tables, task checkboxes, math, Mermaid and Graphviz are enabled by default. You can turn them off in Markdown and Preview & Export settings. The bundled libraries work offline. Open the [diagram examples](assets/demo.md) to try them.
 - **Quick Look and export**　Select a Markdown file in Finder and press Space. The read-only extension handles regular UTF-8 files up to 4 MiB. Print and PDF export use Page Setup margins. HTML export offers optional styles and syntax highlighting.
 - **Command line**　Install `macdown` in Terminal settings. Use `macdown "Reading notes.md"` to open or create a file, or `printf '# Draft\n' | macdown` to start a draft. Use `macdown --export notes.pdf notes.md` or `macdown --export notes.html notes.md` to create a new file. Supported installation directories include `/opt/homebrew/bin` and `/usr/local/bin`.
 
@@ -19,7 +19,7 @@ Preview uses an in-memory page. It writes no temporary HTML beside your document
 
 ## Install and upgrade
 
-MacDown+ requires macOS 12 or later. Choose `arm64.dmg` for an Apple silicon Mac or `universal.dmg` for an Intel Mac. Open the disk image and double-click **MacDown+ Installer**.
+MacDown+ requires macOS 12 or later. Choose `arm64.dmg` for an Apple silicon Mac or `x86_64.dmg` for an Intel Mac. Open the disk image and double-click **MacDown+ Installer**.
 
 If MacDown is already installed, choose **Replace** to upgrade and keep your settings, themes and existing `macdown` command. Choose **Keep Both** to continue using the previous app. Both versions share settings.
 
@@ -40,7 +40,7 @@ xcodebuild -workspace MacDown.xcworkspace -scheme MacDown \
 
 The app is at `Build/DerivedData/Build/Products/Release/MacDown+.app`. Open `MacDown.xcworkspace` and select the `MacDown` scheme for development. Xcode calls Make to generate the parser and GitHub stylesheet. If Xcode’s PATH omits Node.js, run `make -C Tools/GitHub-style-generator` in Terminal first.
 
-Default builds use Foundation for source line numbers. The dedicated Apple silicon package uses Rust. See the [pilot instructions](docs/modernization.en.md#rust-and-swiftui-pilot) to build and test it separately.
+The Apple silicon build uses Rust to index source lines and outline headings. Intel and default development builds use Foundation. See the [pilot instructions](docs/modernization.en.md#rust-and-swiftui-pilot) to build and test it separately.
 
 Run tests on Apple Silicon and inspect the binary and CLI version.
 

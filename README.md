@@ -11,7 +11,7 @@ MacDown+ 是一款开源的 macOS Markdown 编辑器。左边写 Markdown，右�
 按 ⌘, 打开设置。外观可跟随系统，浅色、深色各有一套编辑器主题、预览样式和代码配色。点击工具栏的侧边栏按钮或按 ⌃⌘S，查看大纲或浏览文件夹。按 ⌘L 跳转到指定行，按 ⇧⌘F 搜索预览。更多快捷键、截图粘贴、自动刷新和设置迁移见[使用指南](MacDown/Resources/zh-Hans.lproj/help.md)。
 
 - **编辑和预览**　WKWebView 支持目录跳转、同步滚动与缩放。深色编辑器主题和预览 CSS 可单独选择。开启列表补全后，在 `- [x] 完成` 后按回车会新建一条未勾选的任务。
-- **代码、公式和图表**　任务复选框、数学公式、Mermaid 和 Graphviz 默认开启，可在 Markdown 和预览与导出设置中分别关闭。内置资源可以离线使用。可直接打开[图表示例](assets/demo.md)。
+- **代码、公式和图表**　代码高亮、表格、任务复选框、数学公式、Mermaid 和 Graphviz 默认开启，可在 Markdown 和预览与导出设置中分别关闭。内置资源可以离线使用。可直接打开[图表示例](assets/demo.md)。
 - **快速查看和导出**　在访达选中 Markdown 文件后按空格键。快速查看提供只读预览，适用于不超过 4 MiB 的 UTF-8 普通文件。打印和 PDF 导出沿用页面设置的边距。导出 HTML 可以选配样式和高亮。
 - **命令行**　在终端设置中安装 `macdown`，使用 `macdown "读书笔记.md"` 打开或创建文件，或通过 `printf '# 草稿\n' | macdown` 新建草稿。用 `macdown --export 笔记.pdf 笔记.md` 或 `macdown --export 笔记.html 笔记.md` 导出到新文件。安装位置支持 `/opt/homebrew/bin` 和 `/usr/local/bin`。
 
@@ -19,7 +19,7 @@ MacDown+ 是一款开源的 macOS Markdown 编辑器。左边写 Markdown，右�
 
 ## 安装与升级
 
-MacDown+ 支持 macOS 12 及以上版本。搭载 Apple 芯片的 Mac 选 `arm64.dmg`，Intel Mac 选 `universal.dmg`。打开镜像，双击 **MacDown+ Installer**。
+MacDown+ 支持 macOS 12 及以上版本。搭载 Apple 芯片的 Mac 选 `arm64.dmg`，Intel Mac 选 `x86_64.dmg`。打开镜像，双击 **MacDown+ Installer**。
 
 已安装 MacDown 时，选**替换**即可升级，原有设置、主题和 `macdown` 命令会保留。想继续使用旧版，选**保留两者**。两个版本共用设置。
 
@@ -40,7 +40,7 @@ xcodebuild -workspace MacDown.xcworkspace -scheme MacDown \
 
 输出位于 `Build/DerivedData/Build/Products/Release/MacDown+.app`。日常开发请打开 `MacDown.xcworkspace`，选择 `MacDown` 方案。Xcode 调用 Make 生成解析器和 GitHub 样式。如果图形界面的 PATH 找不到 Node.js，请先在终端执行 `make -C Tools/GitHub-style-generator`。
 
-默认构建使用 Foundation 计算源码行号。Apple 芯片专用包使用 Rust，单独构建和测试的方法见[试点说明](docs/modernization.zh-CN.md#rust-与-swiftui-试点)。
+Apple 芯片版用 Rust 建立源码行号和大纲的标题索引。Intel 版和默认开发构建使用 Foundation。单独构建和测试的方法见[试点说明](docs/modernization.zh-CN.md#rust-与-swiftui-试点)。
 
 在 Apple Silicon 上运行测试、检查架构和命令行版本。
 

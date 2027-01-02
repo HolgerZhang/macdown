@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""构建通用包和 Apple Silicon 专用包，用 Developer ID 和 Sparkle 分别签名。"""
+"""分别构建 Apple 芯片和 Intel 安装包，用 Developer ID 和 Sparkle 分别签名。"""
 
 import argparse
 import os
@@ -44,19 +44,18 @@ def check_architectures(app, expected):
             raise RuntimeError(f'{path}: {archs}, expected {sorted(expected)}')
 
 
-def package_app(source, app, package, identity, sign_update, arm_only):
-    args = ['--arch', 'arm64'] if arm_only else []
-    run('ditto', *args, source, app)
-    check_architectures(app, {'arm64'} if arm_only else {'arm64', 'x86_64'})
+def package_app(source, app, package, identity, sign_update, arch):
+    # Sparkle ships both architectures. Thin its nested helpers before signing.
+    run('ditto', '--arch', arch, source, app)
+    check_architectures(app, {arch})
     sign_app(app, identity)
     run('ditto', '-c', '-k', '--keepParent', app, package)
     return subprocess.check_output([sign_update, package], text=True).strip()
 
 
-def package_installer(app, info, image, identity, arm_only):
+def package_installer(app, info, image, identity, arch):
     tools = Path('Tools/Installer')
-    kind = 'arm64' if arm_only else 'universal'
-    root = image.parent / kind
+    root = image.parent / arch
     installer = root / 'MacDown+ Installer.app'
     contents = installer / 'Contents'
     resources = contents / 'Resources'
@@ -83,37 +82,48 @@ def package_installer(app, info, image, identity, arm_only):
     run('ditto', app, contents / 'Helpers' / app.name)
     for locale in tools.glob('*.lproj'):
         run('ditto', locale, resources / locale.name)
-    slices = []
-    archs = ['arm64'] if arm_only else ['arm64', 'x86_64']
-    for arch in archs:
-        binary = image.parent / f'installer-{arch}'
-        if not binary.exists():
-            run('xcrun', 'swiftc', '-O', '-target',
-                f"{arch}-apple-macos{info['LSMinimumSystemVersion']}",
-                tools / 'Install.swift', tools / 'main.swift', '-o', binary)
-        slices.append(binary)
-    run('lipo', '-create', *slices, '-output', executable)
-    check_architectures(installer, set(archs))
+    run('xcrun', 'swiftc', '-O', '-target',
+        f"{arch}-apple-macos{info['LSMinimumSystemVersion']}",
+        tools / 'Install.swift', tools / 'main.swift', '-o', executable)
+    check_architectures(installer, {arch})
     run('codesign', '--force', '--timestamp', '--options', 'runtime', '--sign',
         identity, installer)
     run('codesign', '--verify', '--strict', '--deep', installer)
-    run('hdiutil', 'create', '-volname', f'MacDown+ {kind}', '-srcfolder', root,
+    run('hdiutil', 'create', '-volname', f'MacDown+ {arch}', '-srcfolder', root,
         '-format', 'UDZO', '-fs', 'HFS+', '-nospotlight', image)
-    run('codesign', '--timestamp', '--identifier', f'{identifier}.{kind}.dmg',
+    run('codesign', '--timestamp', '--identifier', f'{identifier}.{arch}.dmg',
         '--sign', identity, image)
     run('codesign', '--verify', '--strict', image)
 
 
-def build_app(derived, arm_only):
-    # The Apple silicon build includes a Rust object absent from both Universal slices.
+def build_app(derived, arch):
     run(XCODEBUILD, '-workspace', 'MacDown.xcworkspace', '-scheme', 'MacDown',
         '-configuration', 'Release', '-destination', 'generic/platform=macOS',
         '-derivedDataPath', derived, 'ONLY_ACTIVE_ARCH=NO',
-        'ARCHS=arm64' if arm_only else 'ARCHS=arm64 x86_64',
-        'MP_RUST_INDEX=YES' if arm_only else 'MP_RUST_INDEX=NO', 'build')
+        f'ARCHS={arch}',
+        'MP_RUST_INDEX=YES' if arch == 'arm64' else 'MP_RUST_INDEX=NO', 'build')
     source = derived / 'Build/Products/Release/MacDown+.app'
     with (source / 'Contents/Info.plist').open('rb') as f:
         return source, plistlib.load(f)
+
+
+# Sparkle evaluates the ARM hardware requirement before choosing the first
+# compatible item of the same version. Keep this order in both update feeds.
+ARCHITECTURES = ('arm64', 'x86_64')
+
+
+def appcast_item(arch, info, archive, signature):
+    version = info['MPDisplayVersion']
+    hardware = ('  <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>\n'
+                if arch == 'arm64' else '')
+    return f"""<item>
+  <title>MacDown+ {version}</title>
+  <link>https://github.com/HolgerZhang/macdown/releases/tag/v{version}</link>
+  <sparkle:minimumSystemVersion>{info['LSMinimumSystemVersion']}</sparkle:minimumSystemVersion>
+{hardware}  <enclosure url="https://github.com/HolgerZhang/macdown/releases/download/v{version}/{archive.name}"
+             sparkle:version="{info['CFBundleVersion']}" sparkle:shortVersionString="{version}"
+             {signature} type="application/octet-stream" />
+</item>"""
 
 
 def main():
@@ -123,17 +133,15 @@ def main():
     args = parser.parse_args()
     os.chdir(ROOT_DIR)
     build = Path('Build')
-    source, info = build_app(build / 'DerivedData', arm_only=False)
-    arm_source, arm_info = build_app(build / 'DerivedData-arm64', arm_only=True)
+    apps = {arch: build_app(build / f'DerivedData-{arch}', arch) for arch in ARCHITECTURES}
+    info = apps['arm64'][1]
     for key in ('CFBundleVersion', 'MPDisplayVersion', 'CFBundleIdentifier', 'SUPublicEDKey'):
-        if info[key] != arm_info[key]:
+        if info[key] != apps['x86_64'][1][key]:
             parser.error(f'两份应用的 {key} 不一致，请重新构建。')
     version = info['MPDisplayVersion']
     output = build / version
-    archive = build / f'MacDownPlus-{version}-universal.zip'
-    arm_archive = build / f'MacDownPlus-{version}-arm64.zip'
-    image, arm_image = archive.with_suffix('.dmg'), arm_archive.with_suffix('.dmg')
-    packages = (archive, arm_archive, image, arm_image)
+    archives = {arch: build / f'MacDownPlus-{version}-{arch}.zip' for arch in ARCHITECTURES}
+    packages = [path for zip_path in archives.values() for path in (zip_path, zip_path.with_suffix('.dmg'))]
     for path in (output, *packages):
         if path.exists():
             parser.error(f'同版本产物已存在，请先移走需要保留的文件：{path}')
@@ -143,32 +151,21 @@ def main():
     if public_key.strip() != info['SUPublicEDKey']:
         parser.error('本机钥匙串中的 Sparkle 公钥与应用配置不一致。')
 
+    items = []
     with tempfile.TemporaryDirectory(dir=build) as tmp:
         staging = Path(tmp) / version
-        (staging / 'arm64').mkdir(parents=True)
-        signer = sparkle / 'sign_update'
-        signature = package_app(source, staging / source.name, Path(tmp) / archive.name,
-                                args.identity, signer, arm_only=False)
-        arm_signature = package_app(arm_source, staging / 'arm64' / source.name,
-                                    Path(tmp) / arm_archive.name, args.identity,
-                                    signer, arm_only=True)
-        package_installer(staging / source.name, info, Path(tmp) / image.name,
-                          args.identity, arm_only=False)
-        package_installer(staging / 'arm64' / source.name, arm_info, Path(tmp) / arm_image.name,
-                          args.identity, arm_only=True)
+        for arch, (source, metadata) in apps.items():
+            app = staging / arch / source.name
+            app.parent.mkdir(parents=True)
+            archive = Path(tmp) / archives[arch].name
+            signature = package_app(source, app, archive, args.identity, sparkle / 'sign_update', arch)
+            package_installer(app, metadata, archive.with_suffix('.dmg'), args.identity, arch)
+            items.append(appcast_item(arch, metadata, archive, signature))
         staging.rename(output)
         for package in packages:
             (Path(tmp) / package.name).rename(package)
-    print(output / source.name, output / 'arm64' / source.name, *packages, sep='\n')
-    # 两种架构共用更新源。通用包适用于全部客户端，arm64 包供单独下载。
-    print(f'{arm_archive.name} {arm_signature}')
-    print(f"""<item>
-  <title>MacDown+ {version}</title>
-  <sparkle:minimumSystemVersion>{info['LSMinimumSystemVersion']}</sparkle:minimumSystemVersion>
-  <enclosure url="https://github.com/HolgerZhang/macdown/releases/download/v{version}/{archive.name}"
-             sparkle:version="{info['CFBundleVersion']}" sparkle:shortVersionString="{version}"
-             {signature} type="application/octet-stream" />
-</item>""")
+    print(*(output / arch / 'MacDown+.app' for arch in ARCHITECTURES), *packages, sep='\n')
+    print(*items, sep='\n')
 
 
 if __name__ == '__main__':

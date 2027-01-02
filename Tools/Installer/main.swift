@@ -46,8 +46,11 @@ private final class InstallPanel: NSPanel {
         icon.imageScaling = .scaleProportionallyUpOrDown
         icon.widthAnchor.constraint(equalToConstant: 64).isActive = true
         icon.heightAnchor.constraint(equalToConstant: 64).isActive = true
-        let edition = Bundle.main.executableArchitectures?.count == 1
-            ? message("Apple silicon") : message("Universal")
+        #if arch(arm64)
+        let edition = message("Apple silicon")
+        #else
+        let edition = message("Intel")
+        #endif
         let version = label(plan.version + "  ·  " + edition, size: 13)
         version.textColor = .secondaryLabelColor
         let header = NSStackView(views: [icon, column([label(title, size: 21, weight: .bold), version], spacing: 4)])

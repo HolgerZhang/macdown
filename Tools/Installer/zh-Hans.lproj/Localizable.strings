@@ -3,7 +3,7 @@
 "retry" = "重新检查";
 "Install MacDown+" = "安装 MacDown+";
 "Apple silicon" = "Apple 芯片版";
-"Universal" = "通用版";
+"Intel" = "Intel 版";
 "%@ is already installed." = "已安装 %@";
 "Choose Replace to upgrade and keep your settings and themes.\nChoose Keep Both to use either version with the same settings." = "选择“替换”可直接升级，原有设置和主题会保留。\n选择“保留两者”可继续使用旧版，两个版本共用设置。";
 "MacDown+ will be installed in your Applications folder." = "MacDown+ 将安装到“应用程序”文件夹。";

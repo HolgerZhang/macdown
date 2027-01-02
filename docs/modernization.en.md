@@ -28,7 +28,7 @@ The build also uses Keith Adler’s parser generation order from [#1385](https:/
 
 - **Editing and saving**. Backspace deletes a selection first and only removes a full indentation step in leading whitespace. New documents with list or scalar YAML metadata fall back to the body heading for a filename. Prices no longer turn the text between them into inline math. Copying source supplies both Markdown and plain text. See [#601](https://github.com/MacDownApp/macdown/issues/601), [#1359](https://github.com/MacDownApp/macdown/issues/1359) and [#1342](https://github.com/MacDownApp/macdown/issues/1342).
 - **Preview and export**. Inspired by Miloš Radić’s [#1319](https://github.com/MacDownApp/macdown/pull/1319) and [#1320](https://github.com/MacDownApp/macdown/pull/1320), long links wrap in prose and code blocks retain their own setting. CocoaPods applies a shared Hoedown 3.0.7 patch for the editor and Quick Look. It handles [list numbering](https://github.com/MacDownApp/macdown/issues/1049), [escaped pipes in table headers](https://github.com/MacDownApp/macdown/issues/623) and [repeated footnotes](https://github.com/MacDownApp/macdown/issues/1233).
-- **Navigation and tables**. The table of contents and outline share heading navigation. Links can target headings in this document or other local Markdown files. Existing table of contents anchors remain valid. The SwiftUI table sheet applies changes as a single editor transaction. See [#649](https://github.com/MacDownApp/macdown/issues/649), [#1190](https://github.com/MacDownApp/macdown/issues/1190) and [#610](https://github.com/MacDownApp/macdown/issues/610).
+- **Navigation and tables**. The table of contents and outline share heading navigation. Links can target headings in this document or other local Markdown files. Existing table of contents anchors remain valid. The SwiftUI table sheet applies changes as a single editor transaction. Smart dashes preserve table separators and lines of hyphens. Leave a blank line after a paragraph before typing `---` for a horizontal rule. See [#649](https://github.com/MacDownApp/macdown/issues/649), [#1190](https://github.com/MacDownApp/macdown/issues/1190) and [#610](https://github.com/MacDownApp/macdown/issues/610).
 - **Export Again**. Inspired by Adam Wulf’s [#929](https://github.com/MacDownApp/macdown/pull/929). Each document remembers its last successful export. The existing HTML and PDF paths handle writes. Failed exports leave the previous destination intact.
 
 Run `pod install --deployment` and `MPPreviewTests`. Check selection deletion and undo, non-mapping YAML, table edits and escapes, duplicate headings across files, repeat export with the preview hidden and an output replaced by another app.
@@ -42,7 +42,8 @@ Press ⌘L to see the current line and total line count in a SwiftUI sheet. Ente
 The [gutter](../MacDown/Code/Document/MPEditing.m) and the sheet share a [source line index](../MacDown/Code/Document/MPLineIndex.swift). AppKit handles documents, input, selections and undo. The editor builds the index on demand and invalidates it on text changes. A jump uses an array lookup. The gutter finds the first visible line by binary search.
 
 - The Apple silicon package enables `MP_RUST_INDEX=YES`. The [Rust function](../MacDown/Code/Rust/line_index.rs) borrows up to 8,192 UTF-16 code units at a time and returns offsets following line breaks. Swift owns the buffers and keeps CRLF pairs together. Empty documents have one line. A final newline adds an empty line.
-- Default development builds and both slices of the Universal package use Foundation’s `NSString.getLineStart` and require no Rust toolchain. We plan to retire Universal downloads after macOS 28 ships.
+- The [heading index](../MacDown/Code/Rust/outline.rs) on Apple silicon reads the renderer’s UTF-8 text and returns heading levels and UTF-16 editor offsets. When suggesting a file name, the editor uses the YAML title if available, then the first highest-ranked heading in the body. Standalone images serve as scroll markers only. The outline uses the rendered heading labels. If the number or levels of headings differ, navigation moves only the preview and preserves the editor selection.
+- Intel and default development builds use Foundation for line numbers and heading locations and require no Rust toolchain.
 
 Follow the [build instructions](../README.en.md) on a Mac with Apple silicon. For the dedicated package, install `rustc` with Rust 2021 support and the `aarch64-apple-darwin` target. Set the Xcode build setting `RUSTC` to use a specific compiler path. Run the Rust unit tests and both sets of app tests below. Check Chinese text, emoji, line breaks across blocks, line numbers after editing and undo, and Return and Escape from preview-only mode.
 
@@ -122,7 +123,7 @@ source Tools/utils.sh
 version=$(get_short_version)
 xcrun swiftc Tools/Installer/Install.swift Tools/Installer/Tests/main.swift \
   -o Build/installer-test
-Build/installer-test "Build/$version/MacDown+.app"
+Build/installer-test "Build/$version/x86_64/MacDown+.app"
 Build/installer-test "Build/$version/arm64/MacDown+.app"
 ```
 
@@ -130,12 +131,12 @@ Build/installer-test "Build/$version/arm64/MacDown+.app"
 
 The app and installer share [AppIcon.icon](../MacDown/AppIcon.icon). Use [Apple Icon Composer](https://developer.apple.com/documentation/xcode/creating-your-app-icon-using-icon-composer) to edit the two SVG layers in one group, the M and the plus sign with a pointed lower tip. Check light, dark and small previews after changes. Xcode and the installer packaging script each compile the icon into appearance variants and an ICNS for older systems.
 
-On a maintainer’s Mac configured with a Developer ID Application certificate and the project’s Sparkle signing key, run `python3 Tools/build_for_release.py`. Use `--identity` with the full certificate name if multiple identities are available. The script builds the Universal and Apple silicon apps separately. The latter requires the [Rust toolchain](#rust-and-swiftui-pilot). It checks that both apps have the same version, bundle identifier and update public key before signing. It signs each app from the innermost components outward, creates ZIP archives and signs each archive separately with Sparkle. For each architecture the script builds an installer, embeds the corresponding signed app and signs both the installer and the read-only disk image.
+On a maintainer’s Mac configured with a Developer ID Application certificate and the project’s Sparkle signing key, run `python3 Tools/build_for_release.py`. Use `--identity` with the full certificate name if multiple identities are available. The script builds the Intel and Apple silicon apps separately. The latter requires the [Rust toolchain](#rust-and-swiftui-pilot). It checks that both apps have the same version, bundle identifier and update public key before signing. It signs each app from the innermost components outward, creates ZIP archives and signs each archive separately with Sparkle. For each architecture the script builds an installer, embeds the corresponding signed app and signs both the installer and the read-only disk image.
 
 | Archive | Architectures | Local app |
 | --- | --- | --- |
 | `Build/MacDownPlus-<version>-arm64.dmg` and `.zip` | Apple Silicon, arm64 | `Build/<version>/arm64/MacDown+.app` |
-| `Build/MacDownPlus-<version>-universal.dmg` and `.zip` | Apple Silicon and Intel, arm64 and x86_64 | `Build/<version>/MacDown+.app` |
+| `Build/MacDownPlus-<version>-x86_64.dmg` and `.zip` | Intel, x86_64 | `Build/<version>/x86_64/MacDown+.app` |
 
 Inspect the artifacts on the same commit and build date. The distribution extension should carry only App Sandbox and user-selected read-only file access. Unpack each ZIP in a separate directory and repeat the signature, architecture, launch and file opening checks.
 
@@ -143,7 +144,7 @@ Inspect the artifacts on the same commit and build date. The distribution extens
 source Tools/utils.sh
 version=$(get_short_version)
 git rev-list --count HEAD
-for app in "Build/$version/MacDown+.app" "Build/$version/arm64/MacDown+.app"
+for app in "Build/$version/x86_64/MacDown+.app" "Build/$version/arm64/MacDown+.app"
 do
     codesign --verify --deep --strict --verbose=2 "$app"
     lipo -archs "$app/Contents/MacOS/MacDown+"
@@ -152,4 +153,4 @@ do
 done
 ```
 
-The script packages locally. Before releasing, test both final apps, submit each to Apple for notarization and staple and validate the tickets. After repackaging, rerun `Pods/Sparkle/bin/sign_update <final ZIP>` for each archive and use the final signature and length. Notarize, staple and validate each DMG containing the final app. Mount and test the installers in a clean environment. Once all four assets are uploaded, check the actual tag and filenames in the download URL. Both architectures share a feed, so use the universal ZIP for updates and offer the arm64 ZIP as a separate download. An in-app update from this feed replaces the dedicated build with the Universal app and switches line indexing to Foundation. Update [testing.xml](../Updates/testing.xml) for a pre-release and both [stable.xml](../Updates/stable.xml) and the testing feed for a stable release.
+The script packages locally. Before releasing, test both final apps, submit each to Apple for notarization and staple and validate the tickets. After repackaging, rerun `Pods/Sparkle/bin/sign_update <final ZIP>` for each archive and use the final signature and length. Notarize, staple and validate each DMG containing the final app. Mount and test the installers in a clean environment. Once all four assets are uploaded, check the actual tag and filenames in the download URL. Include both items in each feed with the same build number, in the order printed by the script. Put the arm64 ZIP first with `<sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>`, followed by the x86_64 ZIP. Update [testing.xml](../Updates/testing.xml) for a pre-release and both [stable.xml](../Updates/stable.xml) and the testing feed for a stable release.
