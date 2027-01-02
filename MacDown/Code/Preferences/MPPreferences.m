@@ -247,8 +247,6 @@ static NSString * const kMPDefaultHtmlStyleName = @"GitHub2";
 - (void)loadDefaultPreferences
 {
     self.extensionIntraEmphasis = YES;
-    self.extensionTables = YES;
-    self.extensionFencedCode = YES;
     self.extensionFootnotes = YES;
     self.editorBaseFontInfo = @{
         kMPDefaultEditorFontNameKey: kMPDefaultEditorFontName,
@@ -280,6 +278,9 @@ static NSString * const kMPDefaultHtmlStyleName = @"GitHub2";
     NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
     // 缺省时渲染内置示例，用户明确关闭的选项仍以保存的设置为准。
     [defaults registerDefaults:@{
+        @"extensionTables": @YES,
+        @"extensionFencedCode": @YES,
+        @"htmlSyntaxHighlighting": @YES,
         @"htmlTaskList": @YES,
         @"htmlMermaid": @YES,
         @"htmlGraphviz": @YES,

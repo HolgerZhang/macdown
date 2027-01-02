@@ -358,7 +358,7 @@ typedef NS_ENUM(NSUInteger, MPWordCountType) {
     self.renderer = [[MPRenderer alloc] init];
     self.renderer.dataSource = self;
     self.renderer.delegate = self;
-    self.renderer.rendererFlags = self.preferences.rendererFlags;
+    self.renderer.rendererFlags = self.documentRendererFlags;
     self.manualRender = self.preferences.markdownManualRender;
 
     for (NSString *key in MPEditorPreferencesToObserve())
@@ -803,6 +803,19 @@ typedef NS_ENUM(NSUInteger, MPWordCountType) {
     return NO;
 }
 
+- (NSArray<NSTextCheckingResult *> *)textView:(NSTextView *)view
+                          didCheckTextInRange:(NSRange)range
+                                        types:(NSTextCheckingTypes)types
+                                      options:(NSDictionary *)options
+                                      results:(NSArray<NSTextCheckingResult *> *)results
+                                  orthography:(NSOrthography *)orthography
+                                    wordCount:(NSInteger)wordCount
+{
+    if (!(types & NSTextCheckingTypeDash) || !results.count)
+        return results;
+    return [MPTableEditor filterSubstitutions:results inText:view.string];
+}
+
 - (BOOL)textView:(NSTextView *)textView shouldChangeTextInRange:(NSRange)range
                                               replacementString:(NSString *)str
 {
@@ -1044,9 +1057,26 @@ typedef NS_ENUM(NSUInteger, MPWordCountType) {
 
 #pragma mark - MPRendererDelegate
 
+// The Help menu opens a private, editable copy. Keep the examples readable
+// without changing how other documents (including a user's help.md) render.
+- (BOOL)isUsageGuide
+{
+    NSURL *url = self.fileURL;
+    return [url.lastPathComponent isEqualToString:@"help.md"] &&
+        [url.URLByDeletingLastPathComponent.path isEqualToString:MPExampleDirectory().path];
+}
+
+- (int)documentRendererFlags
+{
+    return self.preferences.rendererFlags | (self.isUsageGuide ? HOEDOWN_HTML_USE_TASK_LIST : 0);
+}
+
 - (int)rendererExtensions:(MPRenderer *)renderer
 {
-    return self.preferences.extensionFlags;
+    int flags = self.preferences.extensionFlags;
+    if (self.isUsageGuide)
+        flags |= HOEDOWN_EXT_MATH | HOEDOWN_EXT_TABLES | HOEDOWN_EXT_FENCED_CODE | HOEDOWN_EXT_FOOTNOTES;
+    return flags;
 }
 
 - (BOOL)rendererHasSmartyPants:(MPRenderer *)renderer
@@ -1071,17 +1101,17 @@ typedef NS_ENUM(NSUInteger, MPWordCountType) {
 
 - (BOOL)rendererHasSyntaxHighlighting:(MPRenderer *)renderer
 {
-    return self.preferences.htmlSyntaxHighlighting;
+    return self.preferences.htmlSyntaxHighlighting || self.isUsageGuide;
 }
 
 - (BOOL)rendererHasMermaid:(MPRenderer *)renderer
 {
-    return self.preferences.htmlMermaid;
+    return self.preferences.htmlMermaid || self.isUsageGuide;
 }
 
 - (BOOL)rendererHasGraphviz:(MPRenderer *)renderer
 {
-    return self.preferences.htmlGraphviz;
+    return self.preferences.htmlGraphviz || self.isUsageGuide;
 }
 
 - (MPCodeBlockAccessoryType)rendererCodeBlockAccesory:(MPRenderer *)renderer
@@ -1091,7 +1121,7 @@ typedef NS_ENUM(NSUInteger, MPWordCountType) {
 
 - (BOOL)rendererHasMathJax:(MPRenderer *)renderer
 {
-    return self.preferences.htmlMathJax;
+    return self.preferences.htmlMathJax || self.isUsageGuide;
 }
 
 - (NSString *)rendererHighlightingThemeName:(MPRenderer *)renderer
@@ -1236,7 +1266,7 @@ typedef NS_ENUM(NSUInteger, MPWordCountType) {
     // changed.
     BOOL wasManual = self.manualRender;
     self.manualRender = self.preferences.markdownManualRender;
-    int rendererFlags = self.preferences.rendererFlags;
+    int rendererFlags = self.documentRendererFlags;
     if ((wasManual && !self.manualRender) || renderer.rendererFlags != rendererFlags)
     {
         renderer.rendererFlags = rendererFlags;

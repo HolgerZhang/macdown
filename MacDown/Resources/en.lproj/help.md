@@ -80,7 +80,7 @@ Enable the table of contents and type `[TOC]` in its own paragraph to create hea
 
 ### Code and diagrams
 
-Enclose code in three backticks or tildes and add a language to the opening line. Mermaid and Graphviz are enabled by default and work offline. In Preview & Export you can enable code highlighting or turn off diagrams to see their source.
+Enclose code in three backticks or tildes and add a language to the opening line. Code highlighting, Mermaid and Graphviz are on by default and work offline. Use Preview & Export to change these settings for your own documents.
 
 ```swift
 let editor = "MacDown+"

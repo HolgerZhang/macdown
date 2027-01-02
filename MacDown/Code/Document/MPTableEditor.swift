@@ -48,6 +48,10 @@ private struct MarkdownTable {
         cells(line).map { $0.trimmingCharacters(in: .whitespaces) }
     }
 
+    static func isSeparator(_ cells: [String]) -> Bool {
+        !cells.isEmpty && cells.allSatisfy { $0.range(of: "^:?-+:?$", options: .regularExpression) != nil }
+    }
+
     init?(source: NSString, cursor: Int, range: inout NSRange) {
         var first = source.lineRange(for: NSRange(location: cursor, length: 0))
         guard source.substring(with: first).contains("|") else { return nil }
@@ -71,7 +75,7 @@ private struct MarkdownTable {
         }
         guard lines.count >= 2, let header = lines.first, !header.isEmpty,
               lines.allSatisfy({ $0.count == header.count }),
-              lines[1].allSatisfy({ $0.range(of: "^:?-+:?$", options: .regularExpression) != nil })
+              Self.isSeparator(lines[1])
         else { return nil }
         alignments = lines.remove(at: 1).map {
             ($0.hasPrefix(":") ? ":" : "") + "---" + ($0.hasSuffix(":") ? ":" : "")
@@ -147,6 +151,25 @@ final class MPTableEditor: NSObject, ObservableObject {
         table.alignments[column] = marker
     }
 
+    // AppKit can run smart substitutions asynchronously, even after the sheet closes.
+    @objc(filterSubstitutions:inText:)
+    static func filterSubstitutions(_ results: [NSTextCheckingResult], in text: NSString) -> [NSTextCheckingResult] {
+        var lastLine = NSRange(location: NSNotFound, length: 0)
+        var separator = false
+        return results.filter { result in
+            let range = result.range
+            guard result.resultType == .dash, range.location < text.length else { return true }
+            if !NSLocationInRange(range.location, lastLine) {
+                lastLine = text.lineRange(for: NSRange(location: range.location, length: 0))
+                let line = text.substring(with: lastLine).trimmingCharacters(in: .newlines)
+                // Protect the second hyphen before the user can type the third.
+                separator = line.allSatisfy { $0 == "-" || $0 == " " || $0 == "\t" }
+                    || (line.contains("|") && MarkdownTable.isSeparator(MarkdownTable.row(line)))
+            }
+            return !separator
+        }
+    }
+
     @objc func apply() -> Bool {
         guard let editor, editor.isEditable, editor.string.utf16.elementsEqual(source.utf16) else { return false }
         var value = table.markdown
@@ -162,7 +185,12 @@ final class MPTableEditor: NSObject, ObservableObject {
             }
         }
         editor.breakUndoCoalescing()
-        editor.insertText(value, replacementRange: range)
+        guard editor.performValidatedReplacement(in: range, with: NSAttributedString(string: value)) else {
+            return false
+        }
+        let caret = NSRange(location: range.location + value.utf16.count, length: 0)
+        editor.setSelectedRange(caret)
+        editor.scrollRangeToVisible(caret)
         editor.breakUndoCoalescing()
         return true
     }

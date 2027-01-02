@@ -121,7 +121,7 @@
     [defaults setValuesForKeysWithDictionary:options];
     NSDictionary *settings = @{
         @"markdownManualRender": @NO, @"editorShowWordCount": @YES,
-        @"extensionFencedCode": @YES, @"htmlSyntaxHighlighting": @YES,
+        @"extensionTables": @YES, @"extensionFencedCode": @YES, @"htmlSyntaxHighlighting": @YES,
         @"htmlMathJax": @NO, @"htmlTaskList": @YES, @"htmlRendersTOC": @NO,
         @"extensionFootnotes": @YES, @"extensionSuperscript": @NO, @"htmlDetectFrontMatter": @YES,
         @"htmlCodeBlockAccessory": @(MPCodeBlockAccessoryNone),
@@ -450,7 +450,8 @@
 {
     MPPreferences *prefs = MPPreferences.sharedInstance;
     // 恢复注册默认值，并覆盖旧版常见的上标设置，避免 ^ 拆开公式。
-    for (NSString *key in @[@"htmlTaskList", @"htmlMermaid", @"htmlGraphviz", @"htmlMathJax"])
+    for (NSString *key in @[@"htmlTaskList", @"htmlMermaid", @"htmlGraphviz", @"htmlMathJax",
+                            @"htmlSyntaxHighlighting", @"extensionTables", @"extensionFencedCode"])
     {
         [prefs.userDefaults removeObjectForKey:key];
         XCTAssertEqualObjects([prefs valueForKey:key], @YES, @"%@", key);
@@ -463,6 +464,7 @@
     XCTAssertEqualObjects([self evaluate:@"document.querySelectorAll('img.macdown-diagram').length"], @2);
     XCTAssertEqualObjects([self evaluate:@"document.querySelectorAll('mjx-container svg').length"], @2);
     XCTAssertEqualObjects([self evaluate:@"document.querySelectorAll('mjx-merror,[data-mjx-error]').length"], @0);
+    XCTAssertTrue([[self evaluate:@"!!document.querySelector('code.language-swift .token')"] boolValue]);
     // 快捷键表和 Markdown 示例表各自保持完整。
     XCTAssertEqualObjects([self evaluate:@"Array.from(document.querySelectorAll('table'), t=>t.rows.length)"],
                           (@[@6, @9]));
@@ -481,7 +483,8 @@
     prefs.htmlGraphviz = NO;
     prefs.htmlMathJax = NO;
     [self openMarkdown:@"- [x] Task\n\n```mermaid\ngraph LR\n A-->B\n```\n\n"
-                        @"```dot\ndigraph G { A -> B }\n```\n\n$$x^2$$"];
+                        @"```dot\ndigraph G { A -> B }\n```\n\n$$x^2$$"
+                 atURL:[self.directory URLByAppendingPathComponent:@"help.md"]];
     XCTAssertEqualObjects([self evaluate:@"document.querySelectorAll('pre code').length"], @2);
     XCTAssertEqualObjects([self evaluate:@"document.querySelectorAll('input, img.macdown-diagram, mjx-container').length"], @0);
     XCTAssertTrue([[self evaluate:@"document.body.innerText"] containsString:@"[x] Task"]);
@@ -1954,6 +1957,95 @@
         [self waitUntil:^BOOL{ return !window.attachedSheet; }];
         XCTAssertEqual(editor.selectedRange.location,5u);
     } @finally { if (window.attachedSheet) [window endSheet:window.attachedSheet]; }
+}
+
+- (void)testDirectTableInsertionWithSmartDashes
+{
+    MPPreferences *prefs = MPPreferences.sharedInstance;
+    BOOL tables = prefs.extensionTables;
+    prefs.extensionTables = YES;
+    [self openMarkdown:@""];
+    MPEditorView *editor = [self.document valueForKey:@"editor"];
+    BOOL dashes = editor.automaticDashSubstitutionEnabled;
+    BOOL quotes = editor.automaticQuoteSubstitutionEnabled;
+    @try {
+        editor.automaticDashSubstitutionEnabled = YES;
+        editor.automaticQuoteSubstitutionEnabled = YES;
+        NSWindow *window = self.document.windowForSheet;
+        [window orderBack:nil];
+        [window makeFirstResponder:editor];
+        NSToolbar *toolbar = window.toolbar;
+        NSToolbarItem *button = [toolbar.delegate toolbar:toolbar itemForItemIdentifier:@"table" willBeInsertedIntoToolbar:NO];
+        XCTAssertTrue([NSApp sendAction:button.action to:button.target from:button]);
+        [self waitUntil:^BOOL{ return window.attachedSheet.contentView != nil; }];
+        NSWindow *sheet = window.attachedSheet;
+        [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.4]];
+        NSEvent *key = [NSEvent keyEventWithType:NSEventTypeKeyDown location:NSZeroPoint
+            modifierFlags:0 timestamp:0 windowNumber:sheet.windowNumber context:nil
+            characters:@"\r" charactersIgnoringModifiers:@"\r" isARepeat:NO keyCode:36];
+        [sheet performKeyEquivalent:key];
+        [self waitUntil:^BOOL{ return !window.attachedSheet; }];
+        [editor checkTextInRange:NSMakeRange(0,editor.string.length) types:NSTextCheckingTypeDash options:@{}];
+        [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.8]];
+        NSString *inserted = editor.string.copy;
+        NSArray *lines = [inserted componentsSeparatedByString:@"\n"];
+        XCTAssertEqual(lines.count,4u);
+        if (lines.count != 4) return;
+        XCTAssertEqualObjects(lines[1], @"| --- | --- | --- |");
+        XCTAssertTrue(editor.automaticDashSubstitutionEnabled);
+        XCTAssertTrue(editor.automaticQuoteSubstitutionEnabled);
+        [self waitUntil:^BOOL{ return [[self.document valueForKey:@"renderer"] hasCurrentHTML] && [[self.document valueForKey:@"isPreviewReady"] boolValue]; }];
+        XCTAssertEqualObjects([self evaluate:@"document.querySelectorAll('table thead th').length"], @3);
+        XCTAssertEqualObjects([self evaluate:@"document.querySelectorAll('table tbody tr').length"], @2);
+        [editor.undoManager undo];
+        XCTAssertEqualObjects(editor.string, @"");
+        [editor.undoManager redo];
+        XCTAssertEqualObjects(editor.string, inserted);
+    } @finally {
+        editor.automaticDashSubstitutionEnabled = dashes;
+        editor.automaticQuoteSubstitutionEnabled = quotes;
+        prefs.extensionTables = tables;
+    }
+}
+
+- (void)testGuideRendersWithSavedFeaturesDisabled
+{
+    MPPreferences *prefs = MPPreferences.sharedInstance;
+    prefs.htmlTaskList = prefs.htmlSyntaxHighlighting = NO;
+    prefs.extensionTables = prefs.extensionFencedCode = NO;
+    NSURL *url = [MPExampleDirectory() URLByAppendingPathComponent:@"help.md"];
+    NSURL *guide = [NSBundle.mainBundle URLForResource:@"help" withExtension:@"md"];
+    [self openMarkdown:[NSString stringWithContentsOfURL:guide encoding:NSUTF8StringEncoding error:NULL] atURL:url];
+    XCTAssertEqualObjects([self evaluate:@"document.querySelectorAll('img.macdown-diagram').length"], @2);
+    XCTAssertEqualObjects([self evaluate:@"document.querySelectorAll('mjx-container svg').length"], @2);
+    XCTAssertEqualObjects([self evaluate:@"document.querySelectorAll('input[type=checkbox]').length"], @3);
+    XCTAssertTrue([[self evaluate:@"!!document.querySelector('code.language-swift .token')"] boolValue]);
+    XCTAssertFalse(prefs.htmlMermaid || prefs.htmlGraphviz || prefs.htmlMathJax ||
+                   prefs.htmlTaskList || prefs.htmlSyntaxHighlighting || prefs.extensionFencedCode);
+}
+
+- (void)testSmartDashesPreserveMarkdownDelimiters
+{
+    NSString *syntax = @"---\ntitle: Test\n---\n\n正文\n\n---\n\n标题\n--\n\n| :--- | :---: | ---: |\n";
+    [self openMarkdown:[syntax stringByAppendingString:@"正文 --- 正文"]];
+    MPEditorView *editor = [self.document valueForKey:@"editor"];
+    BOOL dashes = editor.automaticDashSubstitutionEnabled;
+    @try {
+        editor.automaticDashSubstitutionEnabled = YES;
+        // Also exercise the delegate directly: system checks vary with the input language.
+        NSArray *matches = [[NSRegularExpression regularExpressionWithPattern:@"-{2,}" options:0 error:nil]
+            matchesInString:editor.string options:0 range:NSMakeRange(0,editor.string.length)];
+        NSMutableArray *proposals = [NSMutableArray array];
+        for (NSTextCheckingResult *match in matches)
+            [proposals addObject:[NSTextCheckingResult dashCheckingResultWithRange:match.range replacementString:@"—"]];
+        NSArray *accepted = [editor.delegate textView:editor didCheckTextInRange:NSMakeRange(0,editor.string.length)
+            types:NSTextCheckingTypeDash options:@{} results:proposals orthography:nil wordCount:0];
+        XCTAssertEqualObjects(accepted, @[proposals.lastObject]);
+        [editor checkTextInRange:NSMakeRange(0,editor.string.length) types:NSTextCheckingTypeDash options:@{}];
+        [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.5]];
+        XCTAssertTrue([editor.string hasPrefix:syntax]);
+        XCTAssertEqualObjects([self evaluate:@"document.querySelectorAll('hr').length"], @1);
+    } @finally { editor.automaticDashSubstitutionEnabled = dashes; }
 }
 
 - (void)testSidebarLayoutAndScrollPosition
